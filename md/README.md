@@ -220,6 +220,8 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 
 ## Solución de problemas comunes
 
+> Protocolo de actuación ante errores de producción: ver [`PROTOCOLO-BUGS.md`](PROTOCOLO-BUGS.md).
+
 | Problema | Causa probable | Solución |
 |----------|----------------|----------|
 | "Error de cURL: 60" | SSL certificado | Verificar `OPENROUTER_BASE_URL` y que el hosting tenga CA certs actualizados |
