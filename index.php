@@ -88,7 +88,7 @@ ui_start(
         <div class="stat-bar"><i style="--w:<?= $pct($pendientes) ?>%; --bar:linear-gradient(90deg,#ffb454,#ffd08a)"></i></div>
     </article>
     <article class="stat" style="--d:.17s">
-        <div class="stat-k"><span>03 // Revisión</span><span>Extraídas / Revisadas</span></div>
+        <div class="stat-k"><span>03 // Listas</span><span>Para generar</span></div>
         <div class="stat-v cyan"><?= $listas ?></div>
         <div class="stat-bar"><i style="--w:<?= $pct($listas) ?>%; --bar:linear-gradient(90deg,#7de3ff,#a5ecff)"></i></div>
     </article>

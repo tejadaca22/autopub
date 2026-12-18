@@ -461,6 +461,7 @@ a:focus-visible, .btn:focus-visible, button:focus-visible {
   text-transform: uppercase;
   color: var(--muted);
 }
+.stat-k span { white-space: nowrap; }
 .stat-k span:last-child { color: var(--dim); }
 
 .stat-v {
