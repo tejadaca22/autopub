@@ -36,14 +36,29 @@ class ImageComposer
      */
     public function generarTodas(array $oferta, int $ofertaId): void
     {
+        $this->generarPortada($oferta, $ofertaId);
+        foreach (['facebook', 'instagram', 'linkedin'] as $plataforma) {
+            $this->generarRed($oferta, $ofertaId, $plataforma);
+        }
+    }
+
+    private function asegurarGd(): void
+    {
         if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) {
             throw new RuntimeException('La extensión GD de PHP no está activa o no soporta JPEG.');
         }
+    }
+
+    /**
+     * Genera la portada del blog (1200 x 630) — estilo sala de control.
+     */
+    public function generarPortada(array $oferta, int $ofertaId): void
+    {
+        $this->asegurarGd();
 
         $puesto    = html_entity_decode((string)($oferta['titulo_puesto'] ?? 'Oferta laboral'), ENT_QUOTES, 'UTF-8');
         $localidad = html_entity_decode((string)($oferta['localidad'] ?? ''), ENT_QUOTES, 'UTF-8');
 
-        // Portada del blog (1200 x 630) — estilo sala de control
         $this->componerPieza(
             $this->coversDir . '/' . $ofertaId . '_portada.jpg',
             1200, 630,
@@ -54,41 +69,60 @@ class ImageComposer
             'AUTOPUB // BLOG CTA 2022',
             [48, 42, 38, 34, 30, 26, 22]
         );
+    }
 
-        // Facebook (1200 x 630)
-        $this->componerPieza(
-            $this->socialDir . '/facebook/' . $ofertaId . '_facebook.jpg',
-            1200, 630,
-            [6, 20, 48], [12, 70, 130],
-            [125, 227, 255], [235, 245, 255],
-            $puesto, $localidad,
-            'Leer la oferta completa en el blog',
-            'OFERTA LABORAL // FACEBOOK',
-            [46, 42, 38, 34, 30, 26, 22]
-        );
+    /**
+     * Genera la pieza para una red social específica.
+     */
+    public function generarRed(array $oferta, int $ofertaId, string $plataforma): void
+    {
+        $this->asegurarGd();
 
-        // Instagram (1080 x 1080)
-        $this->componerPieza(
-            $this->socialDir . '/instagram/' . $ofertaId . '_instagram.jpg',
-            1080, 1080,
-            [12, 10, 30], [78, 24, 92],
-            [255, 180, 84], [250, 235, 250],
-            $puesto, $localidad,
-            'Link en el blog',
-            'OFERTA LABORAL // INSTAGRAM',
-            [52, 46, 40, 36, 32, 28, 24]
-        );
+        $puesto    = html_entity_decode((string)($oferta['titulo_puesto'] ?? 'Oferta laboral'), ENT_QUOTES, 'UTF-8');
+        $localidad = html_entity_decode((string)($oferta['localidad'] ?? ''), ENT_QUOTES, 'UTF-8');
 
-        // LinkedIn (1200 x 628)
+        $config = [
+            'facebook' => [
+                'ruta' => $this->socialDir . '/facebook/' . $ofertaId . '_facebook.jpg',
+                'w' => 1200, 'h' => 630,
+                'fondo1' => [6, 20, 48], 'fondo2' => [12, 70, 130],
+                'acento' => [125, 227, 255], 'claro' => [235, 245, 255],
+                'cta' => 'Leer la oferta completa en el blog',
+                'eyebrow' => 'OFERTA LABORAL // FACEBOOK',
+                'tamanos' => [46, 42, 38, 34, 30, 26, 22],
+            ],
+            'instagram' => [
+                'ruta' => $this->socialDir . '/instagram/' . $ofertaId . '_instagram.jpg',
+                'w' => 1080, 'h' => 1080,
+                'fondo1' => [12, 10, 30], 'fondo2' => [78, 24, 92],
+                'acento' => [255, 180, 84], 'claro' => [250, 235, 250],
+                'cta' => 'Link en el blog',
+                'eyebrow' => 'OFERTA LABORAL // INSTAGRAM',
+                'tamanos' => [52, 46, 40, 36, 32, 28, 24],
+            ],
+            'linkedin' => [
+                'ruta' => $this->socialDir . '/linkedin/' . $ofertaId . '_linkedin.jpg',
+                'w' => 1200, 'h' => 628,
+                'fondo1' => [6, 18, 32], 'fondo2' => [14, 72, 108],
+                'acento' => [125, 227, 255], 'claro' => [232, 243, 250],
+                'cta' => 'Oferta laboral publicada en el blog',
+                'eyebrow' => 'OPORTUNIDAD LABORAL // LINKEDIN',
+                'tamanos' => [44, 40, 36, 32, 28, 24, 20],
+            ],
+        ];
+
+        if (!isset($config[$plataforma])) {
+            throw new InvalidArgumentException('Plataforma no soportada: ' . $plataforma);
+        }
+
+        $c = $config[$plataforma];
         $this->componerPieza(
-            $this->socialDir . '/linkedin/' . $ofertaId . '_linkedin.jpg',
-            1200, 628,
-            [6, 18, 32], [14, 72, 108],
-            [125, 227, 255], [232, 243, 250],
+            $c['ruta'], $c['w'], $c['h'],
+            $c['fondo1'], $c['fondo2'],
+            $c['acento'], $c['claro'],
             $puesto, $localidad,
-            'Oferta laboral publicada en el blog',
-            'OPORTUNIDAD LABORAL // LINKEDIN',
-            [44, 40, 36, 32, 28, 24, 20]
+            $c['cta'], $c['eyebrow'],
+            $c['tamanos']
         );
     }
 

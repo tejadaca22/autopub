@@ -1,107 +1,473 @@
 <?php
 // ============================================
-// Autopub - Editar / revisar datos extraídos
-// Etapa 1: Revisión humana antes de generar
+// Autopub - Gestión integral de una oferta
+// Datos + artículo del blog + Facebook + Instagram + LinkedIn
 // ============================================
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/OpenRouterClient.php';
+require_once __DIR__ . '/clases/ImageComposer.php';
+require_once __DIR__ . '/clases/Mailer.php';
+require_once __DIR__ . '/clases/BlogPublisher.php';
 require_once __DIR__ . '/clases/Ui.php';
 
 $mensaje = '';
 $tipoMensaje = '';
-$oferta = null;
 
-// Obtener ID de la oferta (por POST desde subir.php o GET directo)
 $ofertaId = filter_input(INPUT_POST, 'oferta_id', FILTER_VALIDATE_INT);
 if (!$ofertaId) {
     $ofertaId = filter_input(INPUT_GET, 'oferta_id', FILTER_VALIDATE_INT);
 }
-
 if (!$ofertaId) {
     header('Location: index.php');
     exit;
 }
 
-// Cargar oferta de la BD
+function editar_cargar_oferta(PDO $pdo, int $id): ?array
+{
+    $stmt = $pdo->prepare("SELECT * FROM ofertas_laborales WHERE id = ?");
+    $stmt->execute([$id]);
+    $fila = $stmt->fetch();
+    return $fila ?: null;
+}
+
+function editar_cargar_publicacion(PDO $pdo, int $id): ?array
+{
+    $stmt = $pdo->prepare("SELECT * FROM publicaciones_blog WHERE oferta_id = ? ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$id]);
+    $fila = $stmt->fetch();
+    return $fila ?: null;
+}
+
+/**
+ * Devuelve la última pieza por plataforma, indexada por plataforma.
+ */
+function editar_cargar_piezas(PDO $pdo, int $id): array
+{
+    $stmt = $pdo->prepare("
+        SELECT p.* FROM piezas_redes_sociales p
+        INNER JOIN (
+            SELECT plataforma, MAX(id) AS max_id
+            FROM piezas_redes_sociales WHERE oferta_id = ?
+            GROUP BY plataforma
+        ) ult ON p.id = ult.max_id
+        ORDER BY p.id
+    ");
+    $stmt->execute([$id]);
+    $resultado = [];
+    foreach ($stmt->fetchAll() as $pieza) {
+        $resultado[$pieza['plataforma']] = $pieza;
+    }
+    return $resultado;
+}
+
+function editar_url_archivo(string $ruta): string
+{
+    $rel = str_replace('\\', '/', substr($ruta, strlen(APP_ROOT)));
+    return rtrim(APP_URL, '/') . '/' . ltrim($rel, '/');
+}
+
+$pdo = null;
+$oferta = null;
+$publicacion = null;
+$piezas = [];
+
 try {
     $pdo = db();
-    $stmt = $pdo->prepare("SELECT * FROM ofertas_laborales WHERE id = ?");
-    $stmt->execute([$ofertaId]);
-    $oferta = $stmt->fetch();
+    $oferta = editar_cargar_oferta($pdo, $ofertaId);
     if (!$oferta) {
         header('Location: index.php?msg=oferta_no_encontrada');
         exit;
     }
+    $publicacion = editar_cargar_publicacion($pdo, $ofertaId);
+    $piezas = editar_cargar_piezas($pdo, $ofertaId);
 } catch (PDOException $e) {
     $mensaje = 'Error cargando la oferta: ' . $e->getMessage();
     $tipoMensaje = 'error';
 }
 
-// Guardar cambios
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
-    $accion = $_POST['accion'];
+// ------------------------------------------------------------------
+// Acciones POST
+// ------------------------------------------------------------------
+if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
+    $accion = (string)$_POST['accion'];
+    $accionesSimples = ['guardar_datos', 'generar_blog', 'publicar_blog', 'reintentar_url'];
+    $esAccionRed = preg_match('/^(generar|publicar)_(facebook|instagram|linkedin)$/', $accion, $matchRed) === 1;
+    $accionConocida = in_array($accion, $accionesSimples, true) || $esAccionRed;
 
-    $datos = [
-        'titulo_puesto'  => trim($_POST['titulo_puesto']  ?? ''),
-        'empresa'        => trim($_POST['empresa']        ?? ''),
-        'localidad'      => trim($_POST['localidad']      ?? ''),
-        'descripcion'    => trim($_POST['descripcion']    ?? ''),
-        'tareas'         => trim($_POST['tareas']         ?? ''),
-        'requisitos'     => trim($_POST['requisitos']     ?? ''),
-        'info_extra'     => trim($_POST['info_extra']     ?? ''),
-        'como_postularse'=> trim($_POST['como_postularse']?? ''),
-        'fuente'         => trim($_POST['fuente']         ?? ''),
-    ];
+    $labelsRed = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn'];
 
-    // Validar campos obligatorios
-    if ($datos['titulo_puesto'] === '' || $datos['localidad'] === '') {
-        $mensaje = 'Puesto y localidad son obligatorios.';
-        $tipoMensaje = 'error';
-    } else {
-        try {
-            $pdo = db();
-            $stmt = $pdo->prepare("
-                UPDATE ofertas_laborales
-                SET titulo_puesto = ?, empresa = ?, localidad = ?, descripcion = ?, tareas = ?,
-                    requisitos = ?, info_extra = ?, como_postularse = ?, fuente = ?, estado = 'revisado'
-                WHERE id = ?
-            ");
-            $stmt->execute([
-                $datos['titulo_puesto'], $datos['empresa'], $datos['localidad'], $datos['descripcion'],
-                $datos['tareas'], $datos['requisitos'], $datos['info_extra'],
-                $datos['como_postularse'], $datos['fuente'], $ofertaId
-            ]);
+    if ($accionConocida) {
+        // Guardar datos de la oferta (también al generar/publicar desde el mismo formulario)
+        $datos = [
+            'titulo_puesto'   => trim((string)($_POST['titulo_puesto'] ?? '')),
+            'empresa'         => trim((string)($_POST['empresa'] ?? '')),
+            'localidad'       => trim((string)($_POST['localidad'] ?? '')),
+            'descripcion'     => trim((string)($_POST['descripcion'] ?? '')),
+            'tareas'          => trim((string)($_POST['tareas'] ?? '')),
+            'requisitos'      => trim((string)($_POST['requisitos'] ?? '')),
+            'info_extra'      => trim((string)($_POST['info_extra'] ?? '')),
+            'como_postularse' => trim((string)($_POST['como_postularse'] ?? '')),
+            'fuente'          => trim((string)($_POST['fuente'] ?? '')),
+        ];
 
-            // Log
-            $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                ->execute(['revision_humana', "Oferta #$ofertaId revisada por el usuario"]);
-
-            $oferta = array_merge($oferta, $datos);
-            $oferta['estado'] = 'revisado';
-
-            if ($accion === 'guardar_y_editar') {
-                $mensaje = 'Cambios guardados correctamente.';
-                $tipoMensaje = 'exito';
-            } else {
-                header('Location: generar.php?oferta_id=' . $ofertaId);
-                exit;
-            }
-        } catch (PDOException $e) {
-            $mensaje = 'Error guardando cambios: ' . $e->getMessage();
+        if ($datos['titulo_puesto'] === '' || $datos['localidad'] === '') {
+            $mensaje = 'Puesto y localidad son obligatorios.';
             $tipoMensaje = 'error';
+        } else {
+            $guardadoOk = true;
+            try {
+                $pdo->prepare("
+                    UPDATE ofertas_laborales
+                    SET titulo_puesto = ?, empresa = ?, localidad = ?, descripcion = ?, tareas = ?,
+                        requisitos = ?, info_extra = ?, como_postularse = ?, fuente = ?,
+                        estado = IF(estado IN ('generado','publicado'), estado, 'revisado')
+                    WHERE id = ?
+                ")->execute([
+                    $datos['titulo_puesto'], $datos['empresa'], $datos['localidad'], $datos['descripcion'],
+                    $datos['tareas'], $datos['requisitos'], $datos['info_extra'],
+                    $datos['como_postularse'], $datos['fuente'], $ofertaId,
+                ]);
+                $oferta = array_merge($oferta, $datos);
+            } catch (PDOException $e) {
+                $guardadoOk = false;
+                $mensaje = 'Error guardando los datos de la oferta: ' . $e->getMessage();
+                $tipoMensaje = 'error';
+            }
+
+            if ($guardadoOk && $accion === 'guardar_datos') {
+                try {
+                    $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                        ->execute(['revision_humana', "Oferta #$ofertaId revisada por el usuario"]);
+                } catch (PDOException $e) {
+                    // log opcional
+                }
+                $mensaje = 'Datos de la oferta guardados correctamente.';
+                $tipoMensaje = 'exito';
+            } elseif ($guardadoOk) {
+                // ---------- GENERAR ARTÍCULO DEL BLOG ----------
+                if ($accion === 'generar_blog') {
+                    $blogBloqueado = !empty($oferta['url_blog'])
+                        || ($publicacion && ($publicacion['estado_blogger'] ?? '') === 'publicado');
+
+                    if ($blogBloqueado) {
+                        $mensaje = 'El artículo ya fue enviado o publicado en Blogger; no se puede regenerar.';
+                        $tipoMensaje = 'error';
+                    } else {
+                        try {
+                            $cliente = new OpenRouterClient();
+                            $resultado = $cliente->redactarArticuloBlog($oferta);
+
+                            if (!$resultado['success']) {
+                                $mensaje = 'Error de IA generando el artículo: ' . ($resultado['error'] ?? 'desconocido');
+                                $tipoMensaje = 'error';
+                            } else {
+                                $datosIA = is_array($resultado['data']) ? $resultado['data'] : [];
+                                $tituloSeo = trim((string)($datosIA['titulo_seo'] ?? ''));
+                                $resumenSeo = trim((string)($datosIA['resumen_seo'] ?? ''));
+                                $etiquetas = trim((string)($datosIA['etiquetas'] ?? ''));
+                                $contenidoHtml = trim((string)($datosIA['contenido_html'] ?? ''));
+
+                                if ($tituloSeo === '' || $contenidoHtml === '') {
+                                    $mensaje = 'La IA no devolvió el título SEO o el bloque HTML del artículo.';
+                                    $tipoMensaje = 'error';
+                                } else {
+                                    if ($publicacion) {
+                                        $pdo->prepare("
+                                            UPDATE publicaciones_blog
+                                            SET titulo = ?, resumen_seo = ?, etiquetas = ?, contenido_html = ?,
+                                                estado_blogger = 'borrador', url_publicado = NULL, intento_email = 0,
+                                                fecha_enviado = NOW()
+                                            WHERE id = ?
+                                        ")->execute([$tituloSeo, $resumenSeo, $etiquetas, $contenidoHtml, $publicacion['id']]);
+                                    } else {
+                                        $pdo->prepare("
+                                            INSERT INTO publicaciones_blog
+                                            (oferta_id, titulo, resumen_seo, etiquetas, contenido_html, estado_blogger, intento_email)
+                                            VALUES (?, ?, ?, ?, ?, 'borrador', 0)
+                                        ")->execute([$ofertaId, $tituloSeo, $resumenSeo, $etiquetas, $contenidoHtml]);
+                                    }
+
+                                    $pdo->prepare("UPDATE ofertas_laborales SET estado = IF(estado = 'publicado', 'publicado', 'generado') WHERE id = ?")
+                                        ->execute([$ofertaId]);
+
+                                    $errorImagenes = null;
+                                    try {
+                                        $composer = new ImageComposer();
+                                        $composer->generarPortada($oferta, $ofertaId);
+                                    } catch (Throwable $e) {
+                                        $errorImagenes = $e->getMessage();
+                                    }
+
+                                    if ($errorImagenes === null) {
+                                        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                            ->execute(['generar_blog', "Oferta #$ofertaId artículo del blog generado con IA e imagen de portada"]);
+                                        $mensaje = 'Artículo del blog generado con IA e imagen de portada.';
+                                        $tipoMensaje = 'exito';
+                                    } else {
+                                        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                            ->execute(['generar_error', "Oferta #$ofertaId: portada no generada: $errorImagenes"]);
+                                        $mensaje = 'El artículo del blog se generó y guardó, pero falló la imagen de portada: ' . $errorImagenes;
+                                        $tipoMensaje = 'error';
+                                    }
+                                }
+                            }
+                        } catch (Throwable $e) {
+                            $mensaje = 'Error generando el artículo del blog: ' . $e->getMessage();
+                            $tipoMensaje = 'error';
+                        }
+                    }
+                }
+
+                // ---------- GENERAR TEXTO + IMAGEN DE RED ----------
+                elseif ($esAccionRed && $matchRed[1] === 'generar') {
+                    $plataforma = $matchRed[2];
+                    $labelRed = $labelsRed[$plataforma];
+                    $urlParaRed = !empty($oferta['url_blog']) ? (string)$oferta['url_blog'] : '[ENLACE_AL_BLOG]';
+
+                    try {
+                        $cliente = new OpenRouterClient();
+                        $resultado = $cliente->redactarCopiaRed($oferta, $plataforma, $urlParaRed);
+
+                        if (!$resultado['success']) {
+                            $mensaje = 'Error de IA generando el texto para ' . $labelRed . ': ' . ($resultado['error'] ?? 'desconocido');
+                            $tipoMensaje = 'error';
+                        } else {
+                            $copia = trim((string)($resultado['data']['copia_redes'] ?? ''));
+                            if ($copia === '') {
+                                $mensaje = 'La IA no devolvió la descripción o copy para ' . $labelRed . '.';
+                                $tipoMensaje = 'error';
+                            } else {
+                                // Asegurar que el enlace al blog quede presente
+                                if ($urlParaRed === '[ENLACE_AL_BLOG]') {
+                                    if (!str_contains($copia, '[ENLACE_AL_BLOG]')) {
+                                        $copia = rtrim($copia) . "\n\n[ENLACE_AL_BLOG]";
+                                    }
+                                } elseif (!str_contains($copia, $urlParaRed)) {
+                                    $copia = rtrim($copia) . "\n\n" . $urlParaRed;
+                                }
+
+                                $archivoImagen = $ofertaId . '_' . $plataforma . '.jpg';
+                                $piezaExistente = $piezas[$plataforma] ?? null;
+
+                                if ($piezaExistente) {
+                                    $pdo->prepare("
+                                        UPDATE piezas_redes_sociales
+                                        SET archivo_imagen = ?, texto_copia = ?, estado = 'generado', fecha_generacion = NOW()
+                                        WHERE id = ?
+                                    ")->execute([$archivoImagen, $copia, $piezaExistente['id']]);
+                                } else {
+                                    $pdo->prepare("
+                                        INSERT INTO piezas_redes_sociales
+                                        (oferta_id, plataforma, archivo_imagen, texto_copia, estado)
+                                        VALUES (?, ?, ?, ?, 'generado')
+                                    ")->execute([$ofertaId, $plataforma, $archivoImagen, $copia]);
+                                }
+
+                                $pdo->prepare("UPDATE ofertas_laborales SET estado = IF(estado IN ('generado','publicado'), estado, 'generado') WHERE id = ?")
+                                    ->execute([$ofertaId]);
+
+                                $errorImagenes = null;
+                                try {
+                                    $composer = new ImageComposer();
+                                    $composer->generarRed($oferta, $ofertaId, $plataforma);
+                                } catch (Throwable $e) {
+                                    $errorImagenes = $e->getMessage();
+                                }
+
+                                if ($errorImagenes === null) {
+                                    $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                        ->execute(['generar_red', "Oferta #$ofertaId: texto e imagen para $plataforma generados con IA"]);
+                                    $mensaje = 'Texto e imagen para ' . $labelRed . ' generados correctamente.';
+                                    $tipoMensaje = 'exito';
+                                } else {
+                                    $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                        ->execute(['generar_error', "Oferta #$ofertaId: imagen $plataforma no generada: $errorImagenes"]);
+                                    $mensaje = 'El texto para ' . $labelRed . ' se generó, pero falló la imagen: ' . $errorImagenes;
+                                    $tipoMensaje = 'error';
+                                }
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        $mensaje = 'Error generando el contenido para ' . $labelRed . ': ' . $e->getMessage();
+                        $tipoMensaje = 'error';
+                    }
+                }
+
+                // ---------- PUBLICAR EN RED ----------
+                elseif ($esAccionRed && $matchRed[1] === 'publicar') {
+                    $plataforma = $matchRed[2];
+                    $labelRed = $labelsRed[$plataforma];
+                    $pieza = $piezas[$plataforma] ?? null;
+
+                    if (!$pieza || trim((string)$pieza['texto_copia']) === '') {
+                        $mensaje = 'Primero generá el texto con IA para ' . $labelRed . '.';
+                        $tipoMensaje = 'error';
+                    } elseif (empty($oferta['url_blog']) && str_contains((string)$pieza['texto_copia'], '[ENLACE_AL_BLOG]')) {
+                        $mensaje = 'La copia de ' . $labelRed . ' todavía tiene el enlace pendiente del blog. Publicá primero el artículo en el blog.';
+                        $tipoMensaje = 'error';
+                    } else {
+                        try {
+                            $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'publicado' WHERE id = ?")
+                                ->execute([$pieza['id']]);
+                            $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                ->execute(['publicar_red', "Oferta #$ofertaId: pieza de $plataforma marcada como publicada"]);
+                            $mensaje = 'Publicación en ' . $labelRed . ' marcada como publicada.';
+                            $tipoMensaje = 'exito';
+                        } catch (PDOException $e) {
+                            $mensaje = 'Error marcando la publicación en ' . $labelRed . ': ' . $e->getMessage();
+                            $tipoMensaje = 'error';
+                        }
+                    }
+                }
+
+                // ---------- PUBLICAR EN BLOG (SMTP → Blogger) ----------
+                elseif ($accion === 'publicar_blog') {
+                    if (!$publicacion || trim((string)($publicacion['contenido_html'] ?? '')) === '') {
+                        $mensaje = 'Primero generá el texto del artículo del blog con IA.';
+                        $tipoMensaje = 'error';
+                    } elseif (!empty($oferta['url_blog'])) {
+                        $mensaje = 'Esta oferta ya está publicada en el blog: ' . $oferta['url_blog'];
+                        $tipoMensaje = 'error';
+                    } elseif (($publicacion['estado_blogger'] ?? '') === 'publicado') {
+                        $mensaje = 'Este artículo ya fue enviado a Blogger. Si falta la URL, usá "Reintentar obtener URL".';
+                        $tipoMensaje = 'error';
+                    } else {
+                        try {
+                            $mailer = new Mailer();
+                            $asunto = (string)$publicacion['titulo'];
+                            $html = (string)$publicacion['contenido_html'];
+
+                            $adjuntos = [];
+                            $rutaPortada = COVERS_DIR . '/' . $ofertaId . '_portada.jpg';
+                            if (file_exists($rutaPortada)) {
+                                $adjuntos[] = [
+                                    'ruta'   => $rutaPortada,
+                                    'nombre' => 'portada.jpg',
+                                    'mime'   => 'image/jpeg',
+                                ];
+                            }
+
+                            $resultado = $mailer->enviar(BLOGGER_EMAIL_SECRETO, $asunto, $html, $adjuntos);
+
+                            if (!$resultado['success']) {
+                                $pdo->prepare("UPDATE publicaciones_blog SET estado_blogger = 'error', intento_email = intento_email + 1 WHERE id = ?")
+                                    ->execute([$publicacion['id']]);
+                                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                    ->execute(['publicar_error', "Oferta #$ofertaId: " . ($resultado['error'] ?? 'desconocido')]);
+                                $mensaje = 'Error enviando a Blogger: ' . ($resultado['error'] ?? 'desconocido');
+                                $tipoMensaje = 'error';
+                            } else {
+                                // Correo aceptado por SMTP: buscar la URL en el feed (reintentos cortos)
+                                $urlPublicada = BlogPublisher::buscarUrlPublicada($asunto, 3, 2);
+
+                                $pdo->beginTransaction();
+                                $pdo->prepare("
+                                    UPDATE ofertas_laborales
+                                    SET url_blog = ?, estado = 'publicado', fecha_publicacion = NOW()
+                                    WHERE id = ?
+                                ")->execute([$urlPublicada, $ofertaId]);
+
+                                $pdo->prepare("
+                                    UPDATE publicaciones_blog
+                                    SET estado_blogger = 'publicado', url_publicado = ?, intento_email = intento_email + 1
+                                    WHERE id = ?
+                                ")->execute([$urlPublicada, $publicacion['id']]);
+
+                                if ($urlPublicada !== '') {
+                                    BlogPublisher::inyectarUrlPiezas($pdo, $ofertaId, $urlPublicada);
+                                }
+
+                                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                    ->execute(['publicar_exito', "Oferta #$ofertaId publicada en Blogger: " . ($urlPublicada !== '' ? $urlPublicada : 'URL pendiente')]);
+                                $pdo->commit();
+
+                                if ($urlPublicada !== '') {
+                                    $mensaje = 'Artículo enviado a Blogger correctamente. URL obtenida: ' . $urlPublicada;
+                                } else {
+                                    $mensaje = 'Artículo enviado a Blogger correctamente. La URL todavía no aparece en el feed: usá "Reintentar obtener URL" en unos segundos.';
+                                }
+                                $tipoMensaje = 'exito';
+                            }
+                        } catch (Throwable $e) {
+                            if ($pdo->inTransaction()) {
+                                $pdo->rollBack();
+                            }
+                            $mensaje = 'Error publicando en Blogger: ' . $e->getMessage();
+                            $tipoMensaje = 'error';
+                        }
+                    }
+                }
+
+                // ---------- REINTENTAR OBTENER URL DEL BLOG ----------
+                elseif ($accion === 'reintentar_url') {
+                    if (!empty($oferta['url_blog'])) {
+                        $mensaje = 'La URL ya está guardada: ' . $oferta['url_blog'];
+                        $tipoMensaje = 'exito';
+                    } elseif (!$publicacion || ($publicacion['estado_blogger'] ?? '') !== 'publicado') {
+                        $mensaje = 'Todavía no se envió el artículo a Blogger.';
+                        $tipoMensaje = 'error';
+                    } else {
+                        try {
+                            $urlEncontrada = BlogPublisher::buscarUrlPublicada((string)$publicacion['titulo'], 2, 2);
+                            if ($urlEncontrada === '') {
+                                $mensaje = 'La entrada todavía no aparece en el feed del blog. Esperá unos segundos y reintentá.';
+                                $tipoMensaje = 'error';
+                            } else {
+                                $pdo->beginTransaction();
+                                $pdo->prepare("
+                                    UPDATE ofertas_laborales
+                                    SET url_blog = ?, estado = 'publicado', fecha_publicacion = COALESCE(fecha_publicacion, NOW())
+                                    WHERE id = ?
+                                ")->execute([$urlEncontrada, $ofertaId]);
+                                $pdo->prepare("UPDATE publicaciones_blog SET url_publicado = ? WHERE id = ?")
+                                    ->execute([$urlEncontrada, $publicacion['id']]);
+                                BlogPublisher::inyectarUrlPiezas($pdo, $ofertaId, $urlEncontrada);
+                                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                    ->execute(['publicar_exito', "Oferta #$ofertaId URL obtenida tras reintento: $urlEncontrada"]);
+                                $pdo->commit();
+
+                                $mensaje = 'URL obtenida: ' . $urlEncontrada;
+                                $tipoMensaje = 'exito';
+                            }
+                        } catch (Throwable $e) {
+                            if ($pdo->inTransaction()) {
+                                $pdo->rollBack();
+                            }
+                            $mensaje = 'Error obteniendo la URL: ' . $e->getMessage();
+                            $tipoMensaje = 'error';
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
+// Recargar estado actualizado desde la BD
+if ($oferta && $pdo) {
+    try {
+        $oferta = editar_cargar_oferta($pdo, $ofertaId);
+        $publicacion = editar_cargar_publicacion($pdo, $ofertaId);
+        $piezas = editar_cargar_piezas($pdo, $ofertaId);
+    } catch (PDOException $e) {
+        $mensaje = 'Error recargando los datos: ' . $e->getMessage();
+        $tipoMensaje = 'error';
+    }
+}
+
 $accionesHeader = '<a href="index.php" class="btn">← Volver al listado</a>';
+if ($oferta && !empty($oferta['url_blog'])) {
+    $accionesHeader .= '<a href="' . h($oferta['url_blog']) . '" target="_blank" rel="noopener" class="btn btn-primary">Ver en el blog ↗</a>';
+}
 ui_start(
-    'Autopub · Editar oferta #' . ($oferta['id'] ?? ''),
+    'Autopub · Gestionar oferta #' . $ofertaId,
     'index',
-    'Autopub // Revisión',
-    'Editar oferta #' . ($oferta['id'] ?? ''),
-    'Ajustá los datos que la IA extrajo de la imagen antes de generar el artículo y las piezas para redes.',
+    'Autopub // Gestión de oferta',
+    'Oferta #' . $ofertaId,
+    $oferta ? '<strong>' . h($oferta['titulo_puesto'] ?? '') . '</strong>' . ((string)($oferta['empresa'] ?? '') !== '' ? ' · ' . h($oferta['empresa']) : '') : '',
     $accionesHeader
 );
 ?>
@@ -111,32 +477,46 @@ ui_start(
 <?php endif; ?>
 
 <?php if ($oferta): ?>
-<div class="split">
-    <aside class="panel split-side" style="--d:.05s">
-        <div class="panel-head">
-            <h2 class="panel-title">Imagen original</h2>
-        </div>
-        <div class="img-frame img-original">
-            <img src="uploads/originals/<?= h(rawurlencode((string)$oferta['imagen_original'])) ?>" alt="Foto de la oferta" loading="lazy">
-        </div>
-        <div class="img-caption">
-            <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
-            <span>#<?= h($oferta['id']) ?></span>
-        </div>
-    </aside>
+<?php
+$ordenRedes = ['facebook', 'instagram', 'linkedin'];
+$labelsRed = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn'];
+$blogEnviado = $publicacion && ($publicacion['estado_blogger'] ?? '') === 'publicado';
+$blogBloqueado = !empty($oferta['url_blog']) || $blogEnviado;
+$portadaRuta = COVERS_DIR . '/' . $ofertaId . '_portada.jpg';
+$portadaExiste = file_exists($portadaRuta);
+$imagenOriginalRuta = UPLOADS_DIR . '/' . basename((string)($oferta['imagen_original'] ?? ''));
+$imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($imagenOriginalRuta);
+?>
+<form method="POST" action="editar.php" id="oferta-form">
+    <input type="hidden" name="oferta_id" value="<?= h($oferta['id']) ?>">
 
-    <section class="panel" style="--d:.1s">
-        <div class="panel-head">
-            <h2 class="panel-title">Datos de la oferta</h2>
-            <span class="panel-meta">Revisión humana</span>
-        </div>
+    <div class="split">
+        <aside class="panel split-side" style="--d:.05s">
+            <div class="panel-head">
+                <h2 class="panel-title">Imagen original</h2>
+            </div>
+            <div class="img-frame img-original">
+                <?php if ($imagenOriginalExiste): ?>
+                    <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
+                <?php else: ?>
+                    <div class="media-empty">Imagen no disponible</div>
+                <?php endif; ?>
+            </div>
+            <div class="img-caption">
+                <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
+                <span>#<?= h($oferta['id']) ?></span>
+            </div>
+        </aside>
 
-        <form method="POST">
-            <input type="hidden" name="oferta_id" value="<?= h($oferta['id']) ?>">
+        <section class="panel" style="--d:.1s">
+            <div class="panel-head">
+                <h2 class="panel-title">Datos de la oferta</h2>
+                <span class="panel-meta">Revisión humana</span>
+            </div>
 
             <div class="grid-2">
                 <div class="field">
-                    <label class="label" for="titulo_puesto">Puesto / título <span class="req">Obligatorio</span></label>
+                    <label class="label" for="titulo_puesto">Puesto <span class="req">Obligatorio</span></label>
                     <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
                 </div>
                 <div class="field">
@@ -150,8 +530,8 @@ ui_start(
                     <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
                 </div>
                 <div class="field">
-                    <label class="label" for="fuente">Fuente (URL)</label>
-                    <input class="input" type="url" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>">
+                    <label class="label" for="fuente">Fuente</label>
+                    <input class="input" type="text" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>" maxlength="500" placeholder="URL, email o texto de origen">
                 </div>
             </div>
 
@@ -182,11 +562,178 @@ ui_start(
             </div>
 
             <div class="form-actions">
-                <button type="submit" name="accion" value="guardar_y_editar" class="btn">Guardar cambios</button>
-                <button type="submit" name="accion" value="generar" class="btn btn-success">Generar artículo y redes</button>
+                <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
             </div>
-        </form>
+            <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
+        </section>
+    </div>
+
+    <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
+    <section class="panel" id="blog" style="--d:.16s">
+        <div class="panel-head">
+            <h2 class="panel-title">Artículo para el blog</h2>
+            <span class="panel-meta">Blogger · SEO</span>
+        </div>
+        <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
+
+        <div class="toolbar">
+            <button type="submit" name="accion" value="generar_blog" class="btn"
+                <?php if ($blogBloqueado): ?>disabled title="Ya fue enviado o publicado en Blogger"<?php endif; ?>>Generar texto con IA</button>
+
+            <button type="submit" name="accion" value="publicar_blog" class="btn btn-primary"
+                <?php if (!$publicacion || $blogBloqueado): ?>disabled title="<?= !$publicacion ? 'Primero generá el texto con IA' : 'Ya fue enviado o publicado en Blogger' ?>"<?php else: ?>onclick="return confirm('¿Confirmás publicar este artículo en Blogger? Se enviará por correo electrónico.')"<?php endif; ?>>Publicar en blog</button>
+
+            <?php if ($blogEnviado && empty($oferta['url_blog'])): ?>
+                <button type="submit" name="accion" value="reintentar_url" class="btn btn-warn">Reintentar obtener URL</button>
+            <?php endif; ?>
+
+            <?php if (!empty($oferta['url_blog'])): ?>
+                <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-success">Ver artículo en el blog ↗</a>
+            <?php endif; ?>
+        </div>
+
+        <?php if (!empty($oferta['url_blog'])): ?>
+            <div class="alert success">
+                <div>
+                    <strong>Publicado en Blogger.</strong><br>
+                    URL: <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener"><?= h($oferta['url_blog']) ?></a>
+                </div>
+            </div>
+        <?php elseif ($blogEnviado): ?>
+            <div class="alert success">
+                <div>
+                    <strong>Artículo enviado a Blogger.</strong><br>
+                    La URL pública todavía no aparece en el feed del blog. Probá «Reintentar obtener URL» en unos segundos.
+                </div>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($publicacion): ?>
+            <div class="field">
+                <label class="label" for="titulo_seo">Título SEO</label>
+                <input class="input" type="text" id="titulo_seo" value="<?= h($publicacion['titulo'] ?? '') ?>" readonly>
+            </div>
+            <div class="field">
+                <label class="label" for="resumen_seo">Resumen SEO</label>
+                <textarea id="resumen_seo" rows="3" readonly><?= h($publicacion['resumen_seo'] ?? '') ?></textarea>
+            </div>
+            <div class="field">
+                <label class="label" for="etiquetas">Etiquetas</label>
+                <input class="input" type="text" id="etiquetas" value="<?= h($publicacion['etiquetas'] ?? '') ?>" readonly>
+            </div>
+            <div class="field">
+                <label class="label" for="contenido_html">Bloque de código HTML</label>
+                <textarea class="code-area" id="contenido_html" readonly rows="12"><?= h($publicacion['contenido_html'] ?? '') ?></textarea>
+            </div>
+            <div class="field">
+                <span class="label">Vista previa HTML</span>
+                <div class="prose"><?= $publicacion['contenido_html'] ?? '' ?></div>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+                <span class="label">Imágenes generadas</span>
+                <div class="media-grid media-grid--single">
+                    <figure class="media-card">
+                        <div class="img-frame">
+                            <?php if ($portadaExiste): ?>
+                                <img src="<?= h(editar_url_archivo($portadaRuta)) ?>?v=<?= filemtime($portadaRuta) ?>" alt="Portada del blog" loading="lazy">
+                            <?php else: ?>
+                                <div class="media-empty">Sin generar</div>
+                            <?php endif; ?>
+                        </div>
+                        <figcaption><span>Portada</span><span>Blog</span></figcaption>
+                    </figure>
+                </div>
+            </div>
+        <?php else: ?>
+            <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar texto con IA».</p>
+        <?php endif; ?>
     </section>
-</div>
+
+    <!-- ================= REDES SOCIALES ================= -->
+    <?php foreach ($ordenRedes as $i => $red): ?>
+        <?php
+        $labelRed = $labelsRed[$red];
+        $pieza = $piezas[$red] ?? null;
+        $textoCopia = (string)($pieza['texto_copia'] ?? '');
+        $archivoImagen = (string)($pieza['archivo_imagen'] ?? ($ofertaId . '_' . $red . '.jpg'));
+        $rutaImagenRed = SOCIAL_DIR . '/' . $red . '/' . basename($archivoImagen);
+        $imagenRedExiste = file_exists($rutaImagenRed);
+        $estadoPieza = (string)($pieza['estado'] ?? 'sin generar');
+        $redPendienteUrl = $textoCopia !== '' && empty($oferta['url_blog']) && str_contains($textoCopia, '[ENLACE_AL_BLOG]');
+        ?>
+        <section class="panel" id="<?= h($red) ?>" style="--d:<?= number_format(0.22 + $i * 0.05, 2, '.', '') ?>s">
+            <div class="panel-head">
+                <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
+                <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
+            </div>
+            <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
+
+            <div class="toolbar">
+                <button type="submit" name="accion" value="generar_<?= h($red) ?>" class="btn">Generar texto con IA</button>
+
+                <button type="submit" name="accion" value="publicar_<?= h($red) ?>" class="btn btn-primary"
+                    <?php if (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
+                    <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
+                    <?php else: ?>onclick="return confirm('¿Marcar como publicada la pieza de <?= h($labelRed) ?>? Copiá el texto y descargá la imagen antes de confirmar.')"<?php endif; ?>>Publicar en <?= h($labelRed) ?></button>
+
+                <?php if (trim($textoCopia) !== ''): ?>
+                    <button type="button" class="btn btn-sm" data-copy-target="copia_<?= h($red) ?>">Copiar texto</button>
+                <?php endif; ?>
+
+                <?php if ($imagenRedExiste): ?>
+                    <a href="<?= h(editar_url_archivo($rutaImagenRed)) ?>" download="<?= h($red . '.jpg') ?>" class="btn btn-sm">Descargar imagen</a>
+                <?php endif; ?>
+            </div>
+
+            <div class="field">
+                <label class="label" for="copia_<?= h($red) ?>">Descripción o copy</label>
+                <textarea id="copia_<?= h($red) ?>" rows="6" readonly placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+                <span class="label">Imágenes generadas</span>
+                <div class="media-grid media-grid--single">
+                    <figure class="media-card">
+                        <div class="img-frame">
+                            <?php if ($imagenRedExiste): ?>
+                                <img src="<?= h(editar_url_archivo($rutaImagenRed)) ?>?v=<?= filemtime($rutaImagenRed) ?>" alt="Imagen para <?= h($labelRed) ?>" loading="lazy">
+                            <?php else: ?>
+                                <div class="media-empty">Sin generar</div>
+                            <?php endif; ?>
+                        </div>
+                        <figcaption><span><?= h($labelRed) ?></span><span>Redes</span></figcaption>
+                    </figure>
+                </div>
+            </div>
+        </section>
+    <?php endforeach; ?>
+</form>
 <?php endif; ?>
+
+<script>
+(function () {
+    document.querySelectorAll('[data-copy-target]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var ta = document.getElementById(btn.getAttribute('data-copy-target'));
+            if (!ta) return;
+            var texto = ta.value || ta.textContent || '';
+            var original = btn.textContent;
+            function ok() {
+                btn.textContent = 'Copiado ✓';
+                setTimeout(function () { btn.textContent = original; }, 1600);
+            }
+            function fallback() {
+                ta.focus();
+                ta.select();
+                try { document.execCommand('copy'); ok(); } catch (e) {}
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(texto).then(ok).catch(fallback);
+            } else {
+                fallback();
+            }
+        });
+    });
+})();
+</script>
 <?php ui_end(); ?>

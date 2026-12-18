@@ -1,7 +1,7 @@
 <?php
 // ============================================
 // Autopub - Panel principal
-// Listado de ofertas y estados
+// Listado de ofertas registradas
 // ============================================
 
 declare(strict_types=1);
@@ -12,9 +12,55 @@ require_once __DIR__ . '/clases/Ui.php';
 $mensaje = '';
 $tipoMensaje = '';
 
+// Eliminar oferta (POST + redirect)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'eliminar') {
+    $eliminarId = filter_input(INPUT_POST, 'oferta_id', FILTER_VALIDATE_INT);
+    if (!$eliminarId) {
+        $mensaje = 'No se indicó una oferta válida para eliminar.';
+        $tipoMensaje = 'error';
+    } else {
+        try {
+            $pdo = db();
+            $stmt = $pdo->prepare("SELECT id, titulo_puesto, imagen_original FROM ofertas_laborales WHERE id = ?");
+            $stmt->execute([$eliminarId]);
+            $ofertaEliminar = $stmt->fetch();
+
+            if (!$ofertaEliminar) {
+                header('Location: index.php?msg=oferta_no_encontrada');
+                exit;
+            }
+
+            // Elimina la oferta y, por FK ON DELETE CASCADE, publicación y piezas de redes
+            $pdo->prepare("DELETE FROM ofertas_laborales WHERE id = ?")->execute([$eliminarId]);
+
+            // Limpieza de archivos asociados
+            if (!empty($ofertaEliminar['imagen_original'])) {
+                @unlink(UPLOADS_DIR . '/' . basename((string)$ofertaEliminar['imagen_original']));
+            }
+            @unlink(COVERS_DIR . '/' . $eliminarId . '_portada.jpg');
+            foreach (['facebook', 'instagram', 'linkedin'] as $red) {
+                @unlink(SOCIAL_DIR . '/' . $red . '/' . $eliminarId . '_' . $red . '.jpg');
+            }
+
+            $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                ->execute(['eliminar_oferta', "Oferta #$eliminarId eliminada: " . $ofertaEliminar['titulo_puesto']]);
+
+            header('Location: index.php?msg=eliminada');
+            exit;
+        } catch (PDOException $e) {
+            $mensaje = 'Error eliminando la oferta: ' . $e->getMessage();
+            $tipoMensaje = 'error';
+        }
+    }
+}
+
 // Mensajes flash vía GET (por redirección)
 if (isset($_GET['msg'])) {
     switch ($_GET['msg']) {
+        case 'eliminada':
+            $mensaje = 'Oferta eliminada correctamente.';
+            $tipoMensaje = 'exito';
+            break;
         case 'guardado':
             $mensaje = 'Cambios guardados correctamente.';
             $tipoMensaje = 'exito';
@@ -30,7 +76,7 @@ if (isset($_GET['msg'])) {
 try {
     $pdo = db();
     $rows = $pdo->query("
-        SELECT id, titulo_puesto, localidad, estado, fecha_creacion, url_blog
+        SELECT id, titulo_puesto, empresa, fecha_creacion, estado, url_blog
         FROM ofertas_laborales
         ORDER BY fecha_creacion DESC
     ")->fetchAll();
@@ -110,31 +156,35 @@ ui_start(
             <table class="table">
                 <thead>
                     <tr>
-                        <th style="width:76px;">ID</th>
                         <th>Puesto</th>
-                        <th style="width:170px;">Localidad</th>
-                        <th style="width:170px;">Estado</th>
-                        <th style="width:170px;">Registrada</th>
-                        <th class="ta-r" style="width:240px;">Acciones</th>
+                        <th style="width:220px;">Empresa</th>
+                        <th style="width:180px;">Fecha de registro</th>
+                        <th class="ta-r" style="width:190px;">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($rows as $r): ?>
-                        <tr>
-                            <td><span class="id-chip">#<?= h($r['id']) ?></span></td>
-                            <td><div class="cell-title"><?= h($r['titulo_puesto']) ?></div></td>
-                            <td class="cell-sub"><?= h($r['localidad']) ?></td>
-                            <td><?= ui_badge((string)$r['estado']) ?></td>
-                            <td class="cell-mono"><?= h($r['fecha_creacion']) ?></td>
+                        <?php
+                        $fecha = !empty($r['fecha_creacion'])
+                            ? date('d/m/Y H:i', strtotime((string)$r['fecha_creacion']))
+                            : '—';
+                        ?>
+                        <tr class="row-link" data-href="editar.php?oferta_id=<?= h($r['id']) ?>">
+                            <td>
+                                <a class="cell-title link-title" href="editar.php?oferta_id=<?= h($r['id']) ?>">
+                                    <?= h($r['titulo_puesto']) ?>
+                                </a>
+                            </td>
+                            <td class="cell-sub"><?= h($r['empresa'] ?? '') !== '' ? h($r['empresa']) : '—' ?></td>
+                            <td class="cell-mono"><?= h($fecha) ?></td>
                             <td>
                                 <div class="row-actions">
-                                    <a href="editar.php?oferta_id=<?= h($r['id']) ?>" class="btn btn-sm">Editar</a>
-                                    <?php if ($r['estado'] === 'revisado' || $r['estado'] === 'generado'): ?>
-                                        <a href="generar.php?oferta_id=<?= h($r['id']) ?>" class="btn btn-sm btn-success">Generar</a>
-                                    <?php endif; ?>
-                                    <?php if ($r['url_blog']): ?>
-                                        <a href="<?= h($r['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-sm">Ver blog ↗</a>
-                                    <?php endif; ?>
+                                    <a href="editar.php?oferta_id=<?= h($r['id']) ?>" class="btn btn-sm">Ver</a>
+                                    <form method="POST" action="index.php" style="display:inline;" onsubmit="return confirm('¿Eliminar la oferta #<?= (int)$r['id'] ?>? Se eliminarán también su artículo y piezas generadas.')">
+                                        <input type="hidden" name="accion" value="eliminar">
+                                        <input type="hidden" name="oferta_id" value="<?= h($r['id']) ?>">
+                                        <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>
@@ -152,4 +202,15 @@ ui_start(
         </div>
     <?php endif; ?>
 </section>
+
+<script>
+(function () {
+    document.querySelectorAll('tr[data-href]').forEach(function (tr) {
+        tr.addEventListener('click', function (ev) {
+            if (ev.target.closest('a, button, form, input, label')) return;
+            window.location.href = tr.dataset.href;
+        });
+    });
+})();
+</script>
 <?php ui_end(); ?>

@@ -149,6 +149,210 @@ PROMPT;
     }
 
     /**
+     * Redacta SOLO el artículo SEO para el blog a partir de los datos de la oferta.
+     *
+     * @param array $oferta Datos de la oferta laboral
+     * @return array{success: bool, data: array|null, error: string|null}
+     */
+    public function redactarArticuloBlog(array $oferta, string $model = OPENROUTER_MODEL_TEXT): array
+    {
+        $empresa         = (string)($oferta['empresa'] ?? '');
+        $tituloPuesto    = (string)($oferta['titulo_puesto'] ?? '');
+        $localidad       = (string)($oferta['localidad'] ?? '');
+        $descripcion     = (string)($oferta['descripcion'] ?? '');
+        $tareas          = (string)($oferta['tareas'] ?? '');
+        $requisitos      = (string)($oferta['requisitos'] ?? '');
+        $infoExtra       = (string)($oferta['info_extra'] ?? '');
+        $comoPostularse  = (string)($oferta['como_postularse'] ?? '');
+        $fuente          = (string)($oferta['fuente'] ?? '');
+
+        $prompt = <<<PROMPT
+Sos un redactor SEO especializado en ofertas laborales para blogs.
+Con los siguientes datos de una oferta laboral, redactá el ARTÍCULO COMPLETO PARA EL BLOG en HTML.
+
+Estructura OBLIGATORIA con estas secciones en orden:
+1. <h1>Título del post</h1> — Formato: "{Empresa} busca {Puesto} en {Localidad}: conocé cómo postularte aquí"
+2. <h2>Descripción</h2> + párrafo(s) narrativos sobre la empresa y el rol
+3. <h2>Puesto vacante</h2> + <p>Nombre exacto del puesto</p>
+4. <h2>Localidad</h2> + <p>Ciudad, provincia</p>
+5. <h2>Principales funciones</h2> + <ul><li>Cada función en su li (sin viñetas extra, solo el texto)</li></ul>
+6. <h2>Requisitos</h2> + <ul><li>Cada requisito en su li</li></ul>
+7. <h2>Cómo postularte</h2> + <p>Instrucciones exactas (email, link, etc.)</p>
+8. <h2>Fuente</h2> + <p><a href="URL" target="_blank" rel="noopener">URL</a></p>
+
+Reglas:
+- Usar SOLO etiquetas HTML permitidas: h1, h2, p, ul, li, a, strong, em
+- NO usar style, class, div, span, script, iframe, form
+- El título <h1> debe incluir empresa, puesto y localidad. Si Empresa está vacía, redactalo sin inventar empresa.
+- Las funciones y requisitos: cada ítem en su <li> SIN viñetas previas (•, -, *)
+- En "Fuente": si hay URL, poner enlace; si no, texto "No especificada"
+- Usá SOLO los datos provistos; NO inventes requisitos, tareas, contacto ni fechas.
+
+===========================================
+DATOS DE LA OFERTA (usar solo esto, no inventar):
+- Empresa: {$empresa}
+- Puesto: {$tituloPuesto}
+- Localidad: {$localidad}
+- Descripción: {$descripcion}
+- Tareas: {$tareas}
+- Requisitos: {$requisitos}
+- Info extra: {$infoExtra}
+- Cómo postularse: {$comoPostularse}
+- Fuente: {$fuente}
+
+===========================================
+RESPUESTA: EXCLUSIVAMENTE JSON VÁLIDO con claves:
+{
+  "titulo_seo": "Título para SEO (máx 60 chars, para <title>)",
+  "resumen_seo": "Meta description (máx 160 chars)",
+  "etiquetas": "tag1, tag2, tag3, tag4, tag5, tag6",
+  "contenido_html": "HTML completo del artículo con las 8 secciones"
+}
+PROMPT;
+
+        return $this->solicitarJson($prompt, $model, 2200, 0.3);
+    }
+
+    /**
+     * Redacta SOLO la copia para una red social (Facebook, Instagram o LinkedIn).
+     * Nunca incluye datos de postulación ni contacto: solo resumen + localidad + CTA al blog.
+     *
+     * @param array  $oferta     Datos de la oferta laboral
+     * @param string $plataforma facebook | instagram | linkedin
+     * @param string $urlBlog    URL del artículo en el blog o placeholder [ENLACE_AL_BLOG]
+     * @return array{success: bool, data: array|null, error: string|null}
+     */
+    public function redactarCopiaRed(array $oferta, string $plataforma, string $urlBlog = '[ENLACE_AL_BLOG]', string $model = OPENROUTER_MODEL_TEXT): array
+    {
+        $empresa        = (string)($oferta['empresa'] ?? '');
+        $tituloPuesto   = (string)($oferta['titulo_puesto'] ?? '');
+        $localidad      = (string)($oferta['localidad'] ?? '');
+        $descripcion    = (string)($oferta['descripcion'] ?? '');
+        $tareas         = (string)($oferta['tareas'] ?? '');
+        $requisitos     = (string)($oferta['requisitos'] ?? '');
+        $infoExtra      = (string)($oferta['info_extra'] ?? '');
+        $comoPostularse = (string)($oferta['como_postularse'] ?? '');
+        $fuente         = (string)($oferta['fuente'] ?? '');
+
+        $plataformas = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn'];
+        $plataformaLabel = $plataformas[$plataforma] ?? ucfirst($plataforma);
+
+        $prompt = <<<PROMPT
+Sos un redactor de contenido para redes sociales especializado en ofertas laborales.
+Generá UNA publicación para {$plataformaLabel} usando SOLO los datos de la oferta.
+
+Formato EXACTO:
+🚨 ¡OPORTUNIDAD LABORAL EN {LOCALIDAD EN MAYÚSCULAS}! 📍
+
+{Empresa} busca un {Puesto} para sumarse a su equipo en {localidad}. {Descripción breve atractiva 1-2 líneas}. ¡Esta propuesta es para vos! Conocé cómo postularte ingresando al siguiente enlace 👇
+
+{$urlBlog}
+
+#Hashtag1 #Hashtag2 #Hashtag3 #Hashtag4 #Hashtag5
+
+Reglas:
+- EMOCIÓN: emoji al inicio (🚨) y emoji de ubicación (📍)
+- Localidad en MAYÚSCULAS en el titular
+- Mencionar empresa + puesto + localidad en la primera frase. Si Empresa está vacía, redactá sin inventar empresa.
+- Resumen atractivo 1-2 líneas (NO listar funciones/requisitos completos)
+- CTA fijo: "Conocé cómo postularte ingresando al siguiente enlace 👇"
+- URL del blog: escribir EXACTAMENTE {$urlBlog}
+- Hashtags: 5-7 etiquetas relevantes (empleo, localidad, rubro, etc.) SIN espacios, con #
+- Adaptá el tono a {$plataformaLabel}, manteniendo el formato exacto
+- NUNCA incluir email, teléfono, cómo postularse, ni datos de contacto
+- NUNCA mostrar instrucciones de postulación ni mencionar "postulate al correo"
+
+===========================================
+DATOS DE LA OFERTA (usar solo esto, no inventar):
+- Empresa: {$empresa}
+- Puesto: {$tituloPuesto}
+- Localidad: {$localidad}
+- Descripción: {$descripcion}
+- Tareas: {$tareas}
+- Requisitos: {$requisitos}
+- Info extra: {$infoExtra}
+- Cómo postularse: {$comoPostularse}
+- Fuente: {$fuente}
+
+===========================================
+RESPUESTA: EXCLUSIVAMENTE JSON VÁLIDO con la clave:
+{
+  "copia_redes": "Texto plano exacto para la publicación en {$plataformaLabel}"
+}
+PROMPT;
+
+        return $this->solicitarJson($prompt, $model, 800, 0.4);
+    }
+
+    /**
+     * Envía un prompt de texto a OpenRouter y devuelve el JSON parseado.
+     *
+     * @return array{success: bool, data: array|null, error: string|null}
+     */
+    private function solicitarJson(string $prompt, string $model, int $maxTokens = 2000, float $temperature = 0.3): array
+    {
+        $payload = [
+            'model'    => $model,
+            'messages' => [
+                ['role' => 'user', 'content' => $prompt],
+            ],
+            'temperature' => $temperature,
+            'max_tokens'  => $maxTokens,
+        ];
+
+        $jsonPayload = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($jsonPayload === false) {
+            return ['success' => false, 'data' => null, 'error' => 'Error codificando el payload'];
+        }
+
+        $ch = curl_init();
+        curl_setopt_array($ch, [
+            CURLOPT_URL            => $this->baseUrl . '/chat/completions',
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $jsonPayload,
+            CURLOPT_TIMEOUT        => $this->timeout,
+            CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $this->apiKey,
+                'Content-Type: application/json',
+                'HTTP-Referer: ' . APP_URL,
+                'X-Title: Autopub Ofertas Laborales',
+            ],
+        ]);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        if ($response === false) {
+            return ['success' => false, 'data' => null, 'error' => 'Error de cURL: ' . $curlError];
+        }
+
+        if ($httpCode !== 200) {
+            return ['success' => false, 'data' => null, 'error' => "OpenRouter respondió HTTP $httpCode: $response"];
+        }
+
+        $decoded = json_decode($response, true);
+        if ($decoded === null || !isset($decoded['choices'][0]['message']['content'])) {
+            return ['success' => false, 'data' => null, 'error' => 'Respuesta inesperada de OpenRouter: ' . $response];
+        }
+
+        $content = trim((string)$decoded['choices'][0]['message']['content']);
+        $content = preg_replace('/^```(?:json)?\s*/i', '', $content);
+        $content = preg_replace('/\s*```$/i', '', $content);
+        $content = trim((string)$content);
+
+        $data = json_decode($content, true);
+        if (!is_array($data)) {
+            return ['success' => false, 'data' => null, 'error' => 'La IA no devolvió JSON válido: ' . $content];
+        }
+
+        return ['success' => true, 'data' => $data, 'error' => null];
+    }
+
+    /**
      * Redacta el artículo SEO para el blog y la copia para redes sociales.
      * Usa el modelo de texto (no visión).
      *

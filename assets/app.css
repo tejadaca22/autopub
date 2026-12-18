@@ -316,6 +316,26 @@ a:focus-visible, .btn:focus-visible, button:focus-visible {
   border-color: rgba(255, 180, 84, .75);
 }
 
+.btn-danger {
+  border-color: rgba(255, 111, 128, .45);
+  background: rgba(255, 111, 128, .07);
+  color: #ff9aa5;
+}
+.btn-danger:hover {
+  color: #ffd0d6;
+  background: rgba(255, 111, 128, .16);
+  border-color: rgba(255, 111, 128, .75);
+}
+
+.btn:disabled,
+.btn:disabled:hover {
+  opacity: .42;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  filter: saturate(.55);
+}
+
 .btn-sm { padding: 6px 11px; font-size: .76rem; border-radius: 8px; }
 .btn-lg { padding: 13px 22px; font-size: .95rem; border-radius: 12px; }
 
@@ -524,6 +544,9 @@ a:focus-visible, .btn:focus-visible, button:focus-visible {
 .table tbody tr:hover { background: rgba(125, 227, 255, .04); }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table th.ta-r, .table td.ta-r { text-align: right; }
+.table tbody tr.row-link { cursor: pointer; }
+.link-title { color: var(--text); }
+.link-title:hover { color: var(--accent); }
 
 .cell-title { font-weight: 600; color: var(--text); }
 .cell-sub { color: var(--muted); font-size: .85rem; }
@@ -706,6 +729,14 @@ textarea::placeholder { color: var(--dim); }
   margin-top: 6px;
 }
 
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
 /* ---------- File drop ---------- */
 
 .upload-form {
@@ -784,6 +815,7 @@ textarea::placeholder { color: var(--dim); }
   grid-template-columns: minmax(250px, 330px) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+  margin-bottom: 22px;
 }
 .split .panel { margin-bottom: 0; }
 .split-side { position: sticky; top: 24px; }
@@ -816,6 +848,7 @@ textarea::placeholder { color: var(--dim); }
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 14px;
 }
+.media-grid--single { grid-template-columns: minmax(0, 420px); }
 
 .media-card {
   display: flex;

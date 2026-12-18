@@ -1,0 +1,152 @@
+<?php
+// ============================================
+// Autopub - Publicador de Blogger
+// Búsqueda de URL en el feed + inyección en copias de redes
+// ============================================
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config.php';
+
+class BlogPublisher
+{
+    /**
+     * Descarga el feed de Blogger (cURL con fallback a file_get_contents).
+     */
+    public static function descargarFeed(string $url): string
+    {
+        $contenido = '';
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_TIMEOUT        => 15,
+                CURLOPT_CONNECTTIMEOUT => 8,
+                CURLOPT_USERAGENT      => 'Autopub/1.0',
+            ]);
+            $res = curl_exec($ch);
+            if (is_string($res)) {
+                $contenido = $res;
+            }
+            curl_close($ch);
+        }
+        if ($contenido === '' && ini_get('allow_url_fopen')) {
+            $ctx = stream_context_create([
+                'http' => ['timeout' => 15, 'user_agent' => 'Autopub/1.0'],
+            ]);
+            $res = @file_get_contents($url, false, $ctx);
+            if (is_string($res)) {
+                $contenido = $res;
+            }
+        }
+        return $contenido;
+    }
+
+    public static function normalizarTitulo(string $texto): string
+    {
+        $texto = html_entity_decode(strip_tags($texto), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $texto = preg_replace('/\s+/u', ' ', $texto) ?? $texto;
+        $texto = trim($texto);
+        return function_exists('mb_strtolower') ? mb_strtolower($texto, 'UTF-8') : strtolower($texto);
+    }
+
+    /**
+     * Busca en el feed la entrada cuyo título coincide con el artículo enviado.
+     * Reintenta opcionalmente porque Blogger puede tardar unos segundos en reflejarlo.
+     */
+    public static function buscarUrlPublicada(string $tituloBuscado, int $intentos = 1, int $esperaSegundos = 0): string
+    {
+        $intentos = max(1, $intentos);
+        for ($i = 0; $i < $intentos; $i++) {
+            $url = self::buscarUrlUnaVez($tituloBuscado);
+            if ($url !== '') {
+                return $url;
+            }
+            if ($i < $intentos - 1 && $esperaSegundos > 0) {
+                sleep($esperaSegundos);
+            }
+        }
+        return '';
+    }
+
+    private static function buscarUrlUnaVez(string $tituloBuscado): string
+    {
+        $buscado = self::normalizarTitulo($tituloBuscado);
+        if ($buscado === '') {
+            return '';
+        }
+
+        $urlFeed = BLOG_FEED_URL . (str_contains(BLOG_FEED_URL, '?') ? '&' : '?') . 'max-results=5&t=' . time();
+        $xmlStr = self::descargarFeed($urlFeed);
+        if ($xmlStr === '') {
+            return '';
+        }
+
+        $erroresPrevios = libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($xmlStr);
+        libxml_clear_errors();
+        libxml_use_internal_errors($erroresPrevios);
+        if ($xml === false) {
+            return '';
+        }
+
+        foreach ($xml->entry as $entry) {
+            $titulo = self::normalizarTitulo((string)$entry->title);
+            $coincide = $titulo === $buscado
+                || str_contains($titulo, $buscado)
+                || str_contains($buscado, $titulo);
+            if (!$coincide) {
+                continue;
+            }
+            foreach ($entry->link as $link) {
+                $attrs = $link->attributes();
+                $rel = (string)($attrs['rel'] ?? '');
+                $href = (string)($attrs['href'] ?? '');
+                if (($rel === '' || $rel === 'alternate') && $href !== '') {
+                    return $href;
+                }
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Reemplaza el placeholder del enlace en las copias de redes por la URL real,
+     * sin modificar el estado de publicación de cada pieza.
+     */
+    public static function inyectarUrlPiezas(PDO $pdo, int $ofertaId, string $urlPublicada): void
+    {
+        if ($urlPublicada === '') {
+            return;
+        }
+        $legacy = BLOG_URL . '?oferta=' . $ofertaId;
+        $marcadores = ['[ENLACE_AL_BLOG]', '[' . $legacy . ']', $legacy];
+
+        $stmt = $pdo->prepare("SELECT id, texto_copia FROM piezas_redes_sociales WHERE oferta_id = ?");
+        $stmt->execute([$ofertaId]);
+        $piezas = $stmt->fetchAll();
+
+        $update = $pdo->prepare("UPDATE piezas_redes_sociales SET texto_copia = ? WHERE id = ?");
+
+        foreach ($piezas as $pieza) {
+            $texto = (string)$pieza['texto_copia'];
+            $texto = str_replace($marcadores, $urlPublicada, $texto);
+            if (strpos($texto, $urlPublicada) === false) {
+                $texto = rtrim($texto) . ' ' . $urlPublicada;
+            }
+            $update->execute([$texto, $pieza['id']]);
+        }
+    }
+
+    /**
+     * Guarda la URL publicada en la publicación y en las copias de redes.
+     * Debe llamarse dentro de una transacción abierta.
+     */
+    public static function guardarUrlPublicada(PDO $pdo, int $ofertaId, string $urlPublicada): void
+    {
+        $pdo->prepare("UPDATE publicaciones_blog SET url_publicado = ? WHERE oferta_id = ?")
+            ->execute([$urlPublicada, $ofertaId]);
+        self::inyectarUrlPiezas($pdo, $ofertaId, $urlPublicada);
+    }
+}
