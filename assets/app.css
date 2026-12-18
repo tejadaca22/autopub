@@ -1165,7 +1165,7 @@ textarea::placeholder { color: var(--dim); }
 .tab-btn:hover { color: var(--accent-2); }
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
 
-.tab-panels { display: none; gap: 0; }
+.tab-panels { display: block; gap: 0; }
 .tab-panels .tab-panel { display: none; }
 .tab-panels .tab-panel.active { display: block; }
 
