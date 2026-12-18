@@ -3,8 +3,8 @@
 -- Hosting compartido: Hostinger
 -- ============================================
 
-CREATE DATABASE IF NOT EXISTS `autopub` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `autopub`;
+-- IMPORTANTE: seleccioná tu base de datos (u947716747_autopub) antes de importar.
+-- No se incluye CREATE DATABASE ni USE para evitar errores de permisos en hosting compartido.
 
 -- -----------------------------------------------------
 -- Tabla: ofertas_laborales
