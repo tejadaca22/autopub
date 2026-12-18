@@ -625,22 +625,33 @@ if ($oferta && $pdo) {
     }
 }
 
-$accionesHeader = '<a href="index.php" class="btn">← Volver al listado</a>';
+$accionesHeader = '';
 if ($oferta && !empty($oferta['url_blog'])) {
-    $accionesHeader .= '<a href="' . h($oferta['url_blog']) . '" target="_blank" rel="noopener" class="btn btn-primary">Ver en el blog ↗</a>';
+    $accionesHeader = '<a href="' . h($oferta['url_blog']) . '" target="_blank" rel="noopener" class="btn btn-primary">Ver en el blog ↗</a>';
 }
 ui_start(
     'Autopub · Gestionar oferta #' . $ofertaId,
     'index',
-    'Autopub // Gestión de oferta',
+    '',
     'Oferta #' . $ofertaId,
-    $oferta ? '<strong>' . h($oferta['titulo_puesto'] ?? '') . '</strong>' . ((string)($oferta['empresa'] ?? '') !== '' ? ' · ' . h($oferta['empresa']) : '') : '',
-    $accionesHeader
+    '',
+    $accionesHeader,
+    'title-sm'
 );
 ?>
 
 <?php if ($mensaje): ?>
-    <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>"><?= h($mensaje) ?></div>
+    <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>" style="display:none;"><?= h($mensaje) ?></div>
+    <div class="modal" id="msg-modal" aria-hidden="true">
+        <div class="modal-overlay"></div>
+        <div class="modal-card">
+            <div class="modal-body">
+                <span class="modal-icon"><?= $tipoMensaje === 'exito' ? '✓' : '!' ?></span>
+                <p class="modal-text"><?= h($mensaje) ?></p>
+            </div>
+            <button class="btn btn-primary modal-close" type="button">Aceptar</button>
+        </div>
+    </div>
 <?php endif; ?>
 
 <?php if ($oferta): ?>
@@ -657,245 +668,272 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 <form method="POST" action="editar.php?oferta_id=<?= h($oferta['id']) ?>" id="oferta-form">
     <input type="hidden" name="oferta_id" value="<?= h($oferta['id']) ?>">
 
-    <details class="panel accordion" open>
-        <summary class="accordion-summary">
-            <div class="panel-head">
-                <h2 class="panel-title">Imagen original</h2>
-                <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
-            </div>
-        </summary>
-        <div class="accordion-body">
-            <div class="img-frame img-original">
-                <?php if ($imagenOriginalExiste): ?>
-                    <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
-                <?php else: ?>
-                    <div class="media-empty">Imagen no disponible</div>
-                <?php endif; ?>
-            </div>
-            <div class="img-caption">
-                <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
-                <span>#<?= h($oferta['id']) ?></span>
-            </div>
-        </div>
-    </details>
+    <div class="tabs-wrap">
+        <nav class="tabs" role="tablist" aria-label="Secciones de la oferta">
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="imagen">Imagen original</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="datos">Datos de la oferta</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="blog">Artículo para el blog</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="facebook">Artículo para Facebook</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="instagram">Artículo para Instagram</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="linkedin">Artículo para LinkedIn</button>
+        </nav>
 
-    <details class="panel accordion">
-        <summary class="accordion-summary">
-            <div class="panel-head">
-                <h2 class="panel-title">Datos de la oferta</h2>
-                <span class="panel-meta">Revisión humana</span>
-            </div>
-        </summary>
-        <div class="accordion-body">
-
-            <div class="grid-2">
-                <div class="field">
-                    <label class="label" for="titulo_puesto">Puesto <span class="req">Obligatorio</span></label>
-                    <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
-                </div>
-                <div class="field">
-                    <label class="label" for="empresa">Empresa</label>
-                    <input class="input" type="text" id="empresa" name="empresa" value="<?= h($oferta['empresa'] ?? '') ?>">
-                </div>
-            </div>
-            <div class="grid-2">
-                <div class="field">
-                    <label class="label" for="localidad">Localidad <span class="req">Obligatorio</span></label>
-                    <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
-                </div>
-                <div class="field">
-                    <label class="label" for="fuente">Fuente</label>
-                    <input class="input" type="text" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>" maxlength="500" placeholder="URL, email o texto de origen">
-                </div>
-            </div>
-
-            <div class="field">
-                <label class="label" for="descripcion">Descripción</label>
-                <textarea id="descripcion" name="descripcion"><?= h($oferta['descripcion'] ?? '') ?></textarea>
-            </div>
-
-            <div class="field">
-                <label class="label" for="tareas">Tareas</label>
-                <textarea id="tareas" name="tareas"><?= h($oferta['tareas'] ?? '') ?></textarea>
-            </div>
-
-            <div class="field">
-                <label class="label" for="requisitos">Requisitos</label>
-                <textarea id="requisitos" name="requisitos"><?= h($oferta['requisitos'] ?? '') ?></textarea>
-            </div>
-
-            <div class="field">
-                <label class="label" for="info_extra">Información extra</label>
-                <textarea id="info_extra" name="info_extra"><?= h($oferta['info_extra'] ?? '') ?></textarea>
-            </div>
-
-            <div class="field">
-                <label class="label" for="como_postularse">Cómo postularse</label>
-                <textarea id="como_postularse" name="como_postularse"><?= h($oferta['como_postularse'] ?? '') ?></textarea>
-                <p class="hint">Este dato se publica SOLO en el blog. NO se muestra en redes sociales.</p>
-            </div>
-
-            <div class="form-actions">
-                <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
-            </div>
-            <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
-        </div>
-    </details>
-
-    <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
-    <details class="panel accordion" id="blog">
-        <summary class="accordion-summary">
-            <div class="panel-head">
-                <h2 class="panel-title">Artículo para el blog</h2>
-                <span class="panel-meta">Blogger · SEO</span>
-            </div>
-        </summary>
-        <div class="accordion-body">
-        <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. La opción «Generar blog + 3 redes (1 IA)» crea todo junto con una sola llamada; «Generar texto con IA» solo reescribe el artículo. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
-
-        <div class="toolbar">
-            <?php if (!$publicacion && !$blogBloqueado): ?>
-                <button type="submit" name="accion" value="generar_todo" class="btn btn-primary"
-                    onclick="return confirm('¿Generar el artículo del blog y las 3 redes con una sola llamada de IA? Se crean las 4 piezas y las imágenes.')">Generar blog + 3 redes (1 IA)</button>
-            <?php endif; ?>
-
-            <button type="submit" name="accion" value="generar_blog" class="btn"
-                <?php if ($blogBloqueado): ?>disabled title="Ya fue enviado o publicado en Blogger"<?php endif; ?>>Generar texto con IA</button>
-
-            <button type="submit" name="accion" value="publicar_blog" class="btn btn-primary"
-                <?php if (!$publicacion || $blogBloqueado): ?>disabled title="<?= !$publicacion ? 'Primero generá el texto con IA' : 'Ya fue enviado o publicado en Blogger' ?>"<?php else: ?>onclick="return confirm('¿Confirmás publicar este artículo en Blogger? Se enviará por correo electrónico.')"<?php endif; ?>>Publicar en blog</button>
-
-            <?php if ($blogEnviado && empty($oferta['url_blog'])): ?>
-                <button type="submit" name="accion" value="reintentar_url" class="btn btn-warn">Reintentar obtener URL</button>
-            <?php endif; ?>
-
-            <?php if (!empty($oferta['url_blog'])): ?>
-                <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-success">Ver artículo en el blog ↗</a>
-            <?php endif; ?>
-        </div>
-
-        <?php if (!empty($oferta['url_blog'])): ?>
-            <div class="alert success">
-                <div>
-                    <strong>Publicado en Blogger.</strong><br>
-                    URL: <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener"><?= h($oferta['url_blog']) ?></a>
-                </div>
-            </div>
-        <?php elseif ($blogEnviado): ?>
-            <div class="alert success">
-                <div>
-                    <strong>Artículo enviado a Blogger.</strong><br>
-                    La URL pública todavía no aparece en el feed del blog. Probá «Reintentar obtener URL» en unos segundos.
-                </div>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($publicacion): ?>
-            <div class="field">
-                <span class="label">Imágenes generadas</span>
-                <div class="media-grid media-grid--single">
-                    <figure class="media-card">
-                        <div class="img-frame">
-                            <?php if ($portadaExiste): ?>
-                                <img src="<?= h(editar_url_archivo($portadaRuta)) ?>?v=<?= filemtime($portadaRuta) ?>" alt="Portada del blog" loading="lazy">
+        <div class="tab-panels">
+            <!-- ================= IMAGEN ORIGINAL ================= -->
+            <div class="tab-panel active" id="panel-imagen">
+                <details class="panel accordion" open>
+                    <summary class="accordion-summary">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Imagen original</h2>
+                            <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
+                        </div>
+                    </summary>
+                    <div class="accordion-body">
+                        <div class="img-frame img-original">
+                            <?php if ($imagenOriginalExiste): ?>
+                                <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
                             <?php else: ?>
-                                <div class="media-empty">Sin generar</div>
+                                <div class="media-empty">Imagen no disponible</div>
                             <?php endif; ?>
                         </div>
-                        <figcaption><span>Portada</span><span>Blog</span></figcaption>
-                    </figure>
-                </div>
-            </div>
-            <div class="field">
-                <label class="label" for="titulo_seo">Título SEO</label>
-                <input class="input" type="text" id="titulo_seo" name="titulo_seo" value="<?= h($publicacion['titulo'] ?? '') ?>">
-            </div>
-            <div class="field">
-                <label class="label" for="resumen_seo">Resumen SEO</label>
-                <textarea id="resumen_seo" name="resumen_seo" rows="3"><?= h($publicacion['resumen_seo'] ?? '') ?></textarea>
-            </div>
-            <div class="field">
-                <label class="label" for="etiquetas">Etiquetas</label>
-                <input class="input" type="text" id="etiquetas" name="etiquetas" value="<?= h($publicacion['etiquetas'] ?? '') ?>">
-            </div>
-            <div class="editor-grid">
-                <div class="field">
-                    <label class="label" for="contenido_html">Bloque de código HTML</label>
-                    <textarea class="code-area" id="contenido_html" name="contenido_html" rows="16"><?= h($publicacion['contenido_html'] ?? '') ?></textarea>
-                </div>
-                <div class="field">
-                    <span class="label">Vista previa HTML</span>
-                    <div class="prose editor-preview"><?= $publicacion['contenido_html'] ?? '' ?></div>
-                </div>
-            </div>
-        <?php else: ?>
-            <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar texto con IA».</p>
-        <?php endif; ?>
-        </div>
-    </details>
-
-    <!-- ================= REDES SOCIALES ================= -->
-    <?php foreach ($ordenRedes as $i => $red): ?>
-        <?php
-        $labelRed = $labelsRed[$red];
-        $pieza = $piezas[$red] ?? null;
-        $textoCopia = (string)($pieza['texto_copia'] ?? '');
-        $archivoImagen = (string)($pieza['archivo_imagen'] ?? ($ofertaId . '_' . $red . '.jpg'));
-        $rutaImagenRed = SOCIAL_DIR . '/' . $red . '/' . basename($archivoImagen);
-        $imagenRedExiste = file_exists($rutaImagenRed);
-        $estadoPieza = (string)($pieza['estado'] ?? 'sin generar');
-        $redPendienteUrl = $textoCopia !== '' && empty($oferta['url_blog']) && str_contains($textoCopia, '[ENLACE_AL_BLOG]');
-        ?>
-        <details class="panel accordion" id="<?= h($red) ?>">
-            <summary class="accordion-summary">
-                <div class="panel-head">
-                    <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
-                    <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
-                </div>
-            </summary>
-            <div class="accordion-body">
-            <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
-
-            <div class="toolbar">
-                <button type="submit" name="accion" value="generar_<?= h($red) ?>" class="btn">Generar texto con IA</button>
-
-                <button type="submit" name="accion" value="publicar_<?= h($red) ?>" class="btn btn-primary"
-                    <?php if (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
-                    <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
-                    <?php else: ?>onclick="return confirm('¿Marcar como publicada la pieza de <?= h($labelRed) ?>? Copiá el texto y descargá la imagen antes de confirmar.')"<?php endif; ?>>Publicar en <?= h($labelRed) ?></button>
-
-                <?php if (trim($textoCopia) !== ''): ?>
-                    <button type="button" class="btn btn-sm" data-copy-target="copia_<?= h($red) ?>">Copiar texto</button>
-                <?php endif; ?>
-
-                <?php if ($imagenRedExiste): ?>
-                    <a href="<?= h(editar_url_archivo($rutaImagenRed)) ?>" download="<?= h($red . '.jpg') ?>" class="btn btn-sm">Descargar imagen</a>
-                <?php endif; ?>
+                        <div class="img-caption">
+                            <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
+                            <span>#<?= h($oferta['id']) ?></span>
+                        </div>
+                    </div>
+                </details>
             </div>
 
-            <div class="field">
-                <label class="label" for="copia_<?= h($red) ?>">Descripción o copy</label>
-                <textarea id="copia_<?= h($red) ?>" name="copia_<?= h($red) ?>" rows="6" placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
+            <!-- ================= DATOS DE LA OFERTA ================= -->
+            <div class="tab-panel" id="panel-datos">
+                <details class="panel accordion">
+                    <summary class="accordion-summary">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Datos de la oferta</h2>
+                            <span class="panel-meta">Revisión humana</span>
+                        </div>
+                    </summary>
+                    <div class="accordion-body">
+
+                        <div class="grid-2">
+                            <div class="field">
+                                <label class="label" for="titulo_puesto">Puesto <span class="req">Obligatorio</span></label>
+                                <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
+                            </div>
+                            <div class="field">
+                                <label class="label" for="empresa">Empresa</label>
+                                <input class="input" type="text" id="empresa" name="empresa" value="<?= h($oferta['empresa'] ?? '') ?>">
+                            </div>
+                        </div>
+                        <div class="grid-2">
+                            <div class="field">
+                                <label class="label" for="localidad">Localidad <span class="req">Obligatorio</span></label>
+                                <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
+                            </div>
+                            <div class="field">
+                                <label class="label" for="fuente">Fuente</label>
+                                <input class="input" type="text" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>" maxlength="500" placeholder="URL, email o texto de origen">
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label class="label" for="descripcion">Descripción</label>
+                            <textarea id="descripcion" name="descripcion"><?= h($oferta['descripcion'] ?? '') ?></textarea>
+                        </div>
+
+                        <div class="field">
+                            <label class="label" for="tareas">Tareas</label>
+                            <textarea id="tareas" name="tareas"><?= h($oferta['tareas'] ?? '') ?></textarea>
+                        </div>
+
+                        <div class="field">
+                            <label class="label" for="requisitos">Requisitos</label>
+                            <textarea id="requisitos" name="requisitos"><?= h($oferta['requisitos'] ?? '') ?></textarea>
+                        </div>
+
+                        <div class="field">
+                            <label class="label" for="info_extra">Información extra</label>
+                            <textarea id="info_extra" name="info_extra"><?= h($oferta['info_extra'] ?? '') ?></textarea>
+                        </div>
+
+                        <div class="field">
+                            <label class="label" for="como_postularse">Cómo postularse</label>
+                            <textarea id="como_postularse" name="como_postularse"><?= h($oferta['como_postularse'] ?? '') ?></textarea>
+                            <p class="hint">Este dato se publica SOLO en el blog. NO se muestra en redes sociales.</p>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
+                        </div>
+                        <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
+                    </div>
+                </details>
             </div>
 
-            <div class="field" style="margin-bottom:0;">
-                <span class="label">Imágenes generadas</span>
-                <div class="media-grid media-grid--single">
-                    <figure class="media-card">
-                        <div class="img-frame">
+            <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
+            <div class="tab-panel" id="panel-blog">
+                <details class="panel accordion">
+                    <summary class="accordion-summary">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Artículo para el blog</h2>
+                            <span class="panel-meta">Blogger · SEO</span>
+                        </div>
+                    </summary>
+                    <div class="accordion-body">
+                    <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. La opción «Generar blog + 3 redes (1 IA)» crea todo junto con una sola llamada; «Generar texto con IA» solo reescribe el artículo. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
+
+                    <div class="toolbar">
+                        <?php if (!$publicacion && !$blogBloqueado): ?>
+                            <button type="submit" name="accion" value="generar_todo" class="btn btn-primary"
+                                onclick="return confirm('¿Generar el artículo del blog y las 3 redes con una sola llamada de IA? Se crean las 4 piezas y las imágenes.')">Generar blog + 3 redes (1 IA)</button>
+                        <?php endif; ?>
+
+                        <button type="submit" name="accion" value="generar_blog" class="btn"
+                            <?php if ($blogBloqueado): ?>disabled title="Ya fue enviado o publicado en Blogger"<?php endif; ?>>Generar otro texto con IA</button>
+
+                        <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar cambios</button>
+
+                        <button type="submit" name="accion" value="publicar_blog" class="btn btn-primary"
+                            <?php if (!$publicacion || $blogBloqueado): ?>disabled title="<?= !$publicacion ? 'Primero generá el texto con IA' : 'Ya fue enviado o publicado en Blogger' ?>"<?php else: ?>onclick="return confirm('¿Confirmás publicar este artículo en Blogger? Se enviará por correo electrónico.')"<?php endif; ?>>Publicar en blog</button>
+
+                        <?php if ($blogEnviado && empty($oferta['url_blog'])): ?>
+                            <button type="submit" name="accion" value="reintentar_url" class="btn btn-warn">Reintentar obtener URL</button>
+                        <?php endif; ?>
+
+                        <?php if (!empty($oferta['url_blog'])): ?>
+                            <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-success">Ver artículo en el blog ↗</a>
+                        <?php endif; ?>
+                    </div>
+
+                    <?php if (!empty($oferta['url_blog'])): ?>
+                        <div class="alert success">
+                            <div>
+                                <strong>Publicado en Blogger.</strong><br>
+                                URL: <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener"><?= h($oferta['url_blog']) ?></a>
+                            </div>
+                        </div>
+                    <?php elseif ($blogEnviado): ?>
+                        <div class="alert success">
+                            <div>
+                                <strong>Artículo enviado a Blogger.</strong><br>
+                                La URL pública todavía no aparece en el feed del blog. Probá «Reintentar obtener URL» en unos segundos.
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($publicacion): ?>
+                        <div class="field">
+                            <span class="label">Imágenes generadas</span>
+                            <div class="media-grid media-grid--single">
+                                <figure class="media-card">
+                                    <div class="img-frame">
+                                        <?php if ($portadaExiste): ?>
+                                            <img src="<?= h(editar_url_archivo($portadaRuta)) ?>?v=<?= filemtime($portadaRuta) ?>" alt="Portada del blog" loading="lazy">
+                                        <?php else: ?>
+                                            <div class="media-empty">Sin generar</div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <figcaption><span>Portada</span><span>Blog</span></figcaption>
+                                </figure>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="titulo_seo">Título SEO</label>
+                            <input class="input" type="text" id="titulo_seo" name="titulo_seo" value="<?= h($publicacion['titulo'] ?? '') ?>">
+                        </div>
+                        <div class="field">
+                            <label class="label" for="resumen_seo">Resumen SEO</label>
+                            <textarea id="resumen_seo" name="resumen_seo" rows="3"><?= h($publicacion['resumen_seo'] ?? '') ?></textarea>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="etiquetas">Etiquetas</label>
+                            <input class="input" type="text" id="etiquetas" name="etiquetas" value="<?= h($publicacion['etiquetas'] ?? '') ?>">
+                        </div>
+                        <div class="editor-grid">
+                            <div class="field">
+                                <label class="label" for="contenido_html">Bloque de código HTML</label>
+                                <textarea class="code-area" id="contenido_html" name="contenido_html" rows="16"><?= h($publicacion['contenido_html'] ?? '') ?></textarea>
+                            </div>
+                            <div class="field">
+                                <span class="label">Vista previa HTML</span>
+                                <div class="prose editor-preview"><?= $publicacion['contenido_html'] ?? '' ?></div>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar otro texto con IA».</p>
+                    <?php endif; ?>
+                    </div>
+                </details>
+            </div>
+
+            <!-- ================= REDES SOCIALES ================= -->
+            <?php foreach ($ordenRedes as $i => $red): ?>
+                <?php
+                $labelRed = $labelsRed[$red];
+                $pieza = $piezas[$red] ?? null;
+                $textoCopia = (string)($pieza['texto_copia'] ?? '');
+                $archivoImagen = (string)($pieza['archivo_imagen'] ?? ($ofertaId . '_' . $red . '.jpg'));
+                $rutaImagenRed = SOCIAL_DIR . '/' . $red . '/' . basename($archivoImagen);
+                $imagenRedExiste = file_exists($rutaImagenRed);
+                $estadoPieza = (string)($pieza['estado'] ?? 'sin generar');
+                $redPendienteUrl = $textoCopia !== '' && empty($oferta['url_blog']) && str_contains($textoCopia, '[ENLACE_AL_BLOG]');
+                ?>
+                <div class="tab-panel" id="panel-<?= h($red) ?>">
+                    <details class="panel accordion">
+                        <summary class="accordion-summary">
+                            <div class="panel-head">
+                                <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
+                                <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
+                            </div>
+                        </summary>
+                        <div class="accordion-body">
+                        <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
+
+                        <div class="toolbar">
+                            <button type="submit" name="accion" value="generar_<?= h($red) ?>" class="btn">Generar otro texto con IA</button>
+
+                            <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar cambios</button>
+
+                            <button type="submit" name="accion" value="publicar_<?= h($red) ?>" class="btn btn-primary"
+                                <?php if (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
+                                <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
+                                <?php else: ?>onclick="return confirm('¿Marcar como publicada la pieza de <?= h($labelRed) ?>? Copiá el texto y descargá la imagen antes de confirmar.')"<?php endif; ?>>Publicar en <?= h($labelRed) ?></button>
+
+                            <?php if (trim($textoCopia) !== ''): ?>
+                                <button type="button" class="btn btn-sm" data-copy-target="copia_<?= h($red) ?>">Copiar texto</button>
+                            <?php endif; ?>
+
                             <?php if ($imagenRedExiste): ?>
-                                <img src="<?= h(editar_url_archivo($rutaImagenRed)) ?>?v=<?= filemtime($rutaImagenRed) ?>" alt="Imagen para <?= h($labelRed) ?>" loading="lazy">
-                            <?php else: ?>
-                                <div class="media-empty">Sin generar</div>
+                                <a href="<?= h(editar_url_archivo($rutaImagenRed)) ?>" download="<?= h($red . '.jpg') ?>" class="btn btn-sm">Descargar imagen</a>
                             <?php endif; ?>
                         </div>
-                        <figcaption><span><?= h($labelRed) ?></span><span>Redes</span></figcaption>
-                    </figure>
+
+                        <div class="field">
+                            <label class="label" for="copia_<?= h($red) ?>">Descripción o copy</label>
+                            <textarea id="copia_<?= h($red) ?>" name="copia_<?= h($red) ?>" rows="6" placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
+                        </div>
+
+                        <div class="field" style="margin-bottom:0;">
+                            <span class="label">Imágenes generadas</span>
+                            <div class="media-grid media-grid--single">
+                                <figure class="media-card">
+                                    <div class="img-frame">
+                                        <?php if ($imagenRedExiste): ?>
+                                            <img src="<?= h(editar_url_archivo($rutaImagenRed)) ?>?v=<?= filemtime($rutaImagenRed) ?>" alt="Imagen para <?= h($labelRed) ?>" loading="lazy">
+                                        <?php else: ?>
+                                            <div class="media-empty">Sin generar</div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <figcaption><span><?= h($labelRed) ?></span><span>Redes</span></figcaption>
+                                </figure>
+                            </div>
+                        </div>
+                        </div>
+                    </details>
                 </div>
-            </div>
-            </div>
-        </details>
-    <?php endforeach; ?>
+            <?php endforeach; ?>
+        </div>
+    </div>
 </form>
 <?php endif; ?>
 
@@ -923,6 +961,43 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
             }
         });
     });
+})();
+
+(function () {
+    var tabs = document.querySelectorAll('.tab-btn');
+    var panels = document.querySelectorAll('.tab-panel');
+    if (!tabs.length || !panels.length) return;
+
+    function showTab(tabId) {
+        tabs.forEach(function (t) {
+            var active = t.getAttribute('data-tab') === tabId;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        panels.forEach(function (p) {
+            var active = p.getAttribute('id') === 'panel-' + tabId;
+            p.classList.toggle('active', active);
+        });
+    }
+
+    tabs.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            showTab(btn.getAttribute('data-tab'));
+        });
+    });
+
+    // Auto-abrir popup si hay un mensaje
+    var modal = document.getElementById('msg-modal');
+    var closeBtn = document.querySelector('.modal-close');
+    if (modal) {
+        modal.removeAttribute('aria-hidden');
+        modal.setAttribute('aria-hidden', 'false');
+    }
+    if (closeBtn && modal) {
+        closeBtn.addEventListener('click', function () {
+            modal.setAttribute('aria-hidden', 'true');
+        });
+    }
 })();
 </script>
 <?php ui_end(); ?>

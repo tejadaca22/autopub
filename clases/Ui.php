@@ -22,7 +22,7 @@ function ui_badge(string $estado, ?string $texto = null): string
  * Abre el documento con el shell (rail + topbar).
  * $sub admite HTML simple (ya escapado por quien llama).
  */
-function ui_start(string $title, string $active, string $eyebrow, string $heading, string $sub = '', string $actions = ''): void
+function ui_start(string $title, string $active, string $eyebrow, string $heading, string $sub = '', string $actions = '', string $titleClass = ''): void
 {
     $blogUrl = defined('BLOG_URL') ? BLOG_URL : 'https://cta2022.blogspot.com/';
     $nav = [
@@ -77,7 +77,7 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
         <header class="topbar">
             <div>
                 <p class="eyebrow"><?= h($eyebrow) ?></p>
-                <h1 class="page-title"><?= h($heading) ?></h1>
+                <h1 class="page-title <?= $titleClass ?>"><?= h($heading) ?></h1>
                 <?php if ($sub !== ''): ?><p class="page-sub"><?= $sub ?></p><?php endif; ?>
             </div>
             <?php if ($actions !== ''): ?>

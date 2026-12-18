@@ -88,6 +88,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
                             ->execute(['extraer_ia', "Oferta #$ofertaId extraída desde imagen $nombreArchivo"]);
 
+                        // ---------- GENERAR TODOS LOS TEXTOS CON IA (blog + 3 redes) ----------
+                        try {
+                            $ofertaIa = array_merge($datosExtraidos, [
+                                'fuente' => $fuenteGuardar,
+                                'imagen_original' => $nombreArchivo,
+                            ]);
+                            $cliente = new OpenRouterClient();
+                            $resultadoIA = $cliente->redactarContenido($ofertaIa, '[ENLACE_AL_BLOG]');
+
+                            if ($resultadoIA['success']) {
+                                $datosIA = is_array($resultadoIA['data']) ? $resultadoIA['data'] : [];
+                                $tituloSeo = trim((string)($datosIA['titulo_seo'] ?? ''));
+                                $resumenSeo = trim((string)($datosIA['resumen_seo'] ?? ''));
+                                $etiquetas = trim((string)($datosIA['etiquetas'] ?? ''));
+                                $contenidoHtml = trim((string)($datosIA['contenido_html'] ?? ''));
+                                $copiaRedes = trim((string)($datosIA['copia_redes'] ?? ''));
+
+                                if ($tituloSeo !== '' && $contenidoHtml !== '') {
+                                    $pdo->prepare("
+                                        INSERT INTO publicaciones_blog
+                                        (oferta_id, titulo, resumen_seo, etiquetas, contenido_html, estado_blogger, intento_email)
+                                        VALUES (?, ?, ?, ?, ?, 'borrador', 0)
+                                    ")->execute([$ofertaId, $tituloSeo, $resumenSeo, $etiquetas, $contenidoHtml]);
+
+                                    $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ?")->execute([$ofertaId]);
+                                    $copiaBase = $copiaRedes !== '' ? $copiaRedes : '[ENLACE_AL_BLOG]';
+                                    foreach (['facebook', 'instagram', 'linkedin'] as $plataforma) {
+                                        $pdo->prepare("
+                                            INSERT INTO piezas_redes_sociales
+                                            (oferta_id, plataforma, archivo_imagen, texto_copia, estado)
+                                            VALUES (?, ?, ?, ?, 'generado')
+                                        ")->execute([
+                                            $ofertaId,
+                                            $plataforma,
+                                            $ofertaId . '_' . $plataforma . '.jpg',
+                                            $copiaBase,
+                                        ]);
+                                    }
+
+                                    $pdo->prepare("UPDATE ofertas_laborales SET estado = 'generado' WHERE id = ?")
+                                        ->execute([$ofertaId]);
+
+                                    // Generar imágenes (portada + 3 redes)
+                                    try {
+                                        $composer = new ImageComposer();
+                                        $composer->generarTodas($oferta, $ofertaId);
+                                    } catch (Throwable $eImg) {
+                                        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                            ->execute(['imagen_error', "Oferta #$ofertaId: " . $eImg->getMessage()]);
+                                    }
+
+                                    $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                        ->execute(['generar_todo', "Oferta #$ofertaId: todos los textos generados con IA desde subir.php"]);
+                                }
+                            } else {
+                                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                    ->execute(['generar_advertencia', "Oferta #$ofertaId: IA no devolvió textos (" . ($resultadoIA['error'] ?? 'desconocido') . ")"]);
+                            }
+                        } catch (Throwable $eGen) {
+                            $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                ->execute(['generar_error', "Oferta #$ofertaId: " . $eGen->getMessage()]);
+                        }
+
                         header('Location: editar.php?oferta_id=' . $ofertaId);
                         exit;
                     } catch (PDOException $e) {
@@ -137,7 +200,15 @@ ui_start(
             <p class="hint">Podés pegar un enlace, un correo o cualquier texto de referencia.</p>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-lg">Extraer datos con IA <span aria-hidden="true">→</span></button>
+        <div class="field" style="width:100%; margin-bottom:0;">
+            <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
+                <input type="checkbox" name="empresa_conocida" value="1" style="width:auto; margin:0;">
+                ¿Se trata de una empresa conocida en el medio?
+            </label>
+            <p class="hint" style="margin:4px 0 0;">Si se marca, se prioriza el reconocimiento de marca en la extracción.</p>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg">Procesar con IA</button>
     </form>
 </section>
 
