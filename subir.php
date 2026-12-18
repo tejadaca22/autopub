@@ -66,14 +66,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     try {
                         $pdo = db();
+                        $empresaConocida = !empty($_POST['empresa_conocida']) ? 1 : 0;
+                        $avisoPago = !empty($_POST['aviso_pago']) ? 1 : 0;
+                        $fechaPublicacion = $_POST['fecha_publicacion'] ?? '';
+                        $horarioPublicacion = $_POST['horario_publicacion'] ?? '';
+
                         $stmt = $pdo->prepare("
                             INSERT INTO ofertas_laborales
-                            (titulo_puesto, empresa, localidad, descripcion, tareas, requisitos, info_extra, como_postularse, fuente, imagen_original, estado)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extraido')
+                            (titulo_puesto, empresa, empresa_conocida, aviso_pago, localidad, descripcion, tareas, requisitos, info_extra, como_postularse, fuente, imagen_original, fecha_publicacion, horario_publicacion, estado)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extraido')
                         ");
                         $stmt->execute([
                             (string)($datosExtraidos['titulo_puesto'] ?? ''),
                             (string)($datosExtraidos['empresa'] ?? ''),
+                            $empresaConocida,
+                            $avisoPago,
                             (string)($datosExtraidos['localidad'] ?? ''),
                             (string)($datosExtraidos['descripcion'] ?? ''),
                             (string)($datosExtraidos['tareas'] ?? ''),
@@ -82,6 +89,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             (string)($datosExtraidos['como_postularse'] ?? ''),
                             $fuenteGuardar,
                             $nombreArchivo,
+                            $fechaPublicacion !== '' ? $fechaPublicacion : null,
+                            $horarioPublicacion !== '' ? $horarioPublicacion : null,
                         ]);
                         $ofertaId = (int)$pdo->lastInsertId();
 
@@ -204,6 +213,17 @@ ui_start(
                 <input type="checkbox" name="aviso_pago" value="1" style="width:auto; margin:0;">
                 ¿Se trata de un aviso pago?
             </label>
+        </div>
+
+        <div class="grid-2" style="width:100%; margin-bottom:0;">
+            <div class="field">
+                <label class="label" for="fecha_publicacion">Fecha de publicación</label>
+                <input class="input" type="date" id="fecha_publicacion" name="fecha_publicacion">
+            </div>
+            <div class="field">
+                <label class="label" for="horario_publicacion">Horario de publicación</label>
+                <input class="input" type="time" id="horario_publicacion" name="horario_publicacion">
+            </div>
         </div>
 
         <button type="submit" class="btn btn-primary btn-lg">Procesar con IA</button>

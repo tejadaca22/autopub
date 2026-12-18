@@ -276,6 +276,37 @@ Proyecto personal para automatización propia. Código abierto para adaptar a tu
 
 ---
 
+## Cambios realizados (documentación de cambios en producción)
+
+### `index.php` (https://autopub.empleosalta12.ar/index.php)
+- ✅ Eliminado: eyebrow "Autopub // Panel"
+- ✅ Eliminado: subtítulo "Ofertas laborales del Blog CTA 2022. Extraé, revisá, generá y publicá desde un solo lugar."
+- ✅ Eliminadas: las 4 tarjetas KPI
+
+### `subir.php` (https://autopub.empleosalta12.ar/subir.php)
+- ✅ Eliminado: eyebrow "Autopub // Ingesta"
+- ✅ Eliminado: texto "Subí la captura del aviso y cargá la fuente. La IA extrae los datos y te lleva a la gestión de la oferta."
+- ✅ Eliminado: texto "Podés pegar un enlace, un correo o cualquier texto de referencia."
+- ✅ Eliminado: texto "Si se marca, se prioriza el reconocimiento de marca en la extracción."
+- ✅ Agregado: campo "¿Se trata de un aviso pago?"
+- ✅ Fix: al hacer clic en "Procesar con IA" no se generaban las imágenes en los tabs
+- ✅ Agregados: campos **Fecha de publicación** (date) y **Horario de publicación** (time) al formulario e INSERT en BD
+- ✅ Agregados campos BD: `empresa_conocida`, `aviso_pago`, `fecha_publicacion`, `horario_publicacion`
+
+### `editar.php` (https://autopub.empleosalta12.ar/editar.php)
+- ✅ En "Datos de la oferta": incorporados campos **¿Empresa conocida en el medio?**, **¿Aviso pago?**, **Fecha de publicación**, **Horario de publicación**
+- ✅ Eliminados acordeones: todos los tabs (Imagen original, Datos de la oferta, Artículo para el blog, Facebook, Instagram, LinkedIn) ahora están sueltos sobre el lienzo de la web, sin `<details>`/`<summary>`
+- ✅ `UPDATE ofertas_laborales` persiste `empresa_conocida`, `aviso_pago`, `fecha_publicacion`, `horario_publicacion`
+
+### `gitignore/database.sql`
+- ✅ Agregadas columnas: `empresa_conocida TINYINT(1) DEFAULT 0`, `aviso_pago TINYINT(1) DEFAULT 0`, `horario_publicacion TIME NULL DEFAULT NULL`
+
+## Cambios pendientes / A realizar
+
+- [ ] Ejecutar `ALTER TABLE` en la BD de producción para agregar las columnas nuevas (ver `gitignore/database.sql`)
+
+---
+
 ## Soporte
 
 Si tenés problemas en la instalación:

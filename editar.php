@@ -114,15 +114,19 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
     if ($accionConocida) {
         // Guardar datos de la oferta (también al generar/publicar desde el mismo formulario)
         $datos = [
-            'titulo_puesto'   => trim((string)($_POST['titulo_puesto'] ?? '')),
-            'empresa'         => trim((string)($_POST['empresa'] ?? '')),
-            'localidad'       => trim((string)($_POST['localidad'] ?? '')),
-            'descripcion'     => trim((string)($_POST['descripcion'] ?? '')),
-            'tareas'          => trim((string)($_POST['tareas'] ?? '')),
-            'requisitos'      => trim((string)($_POST['requisitos'] ?? '')),
-            'info_extra'      => trim((string)($_POST['info_extra'] ?? '')),
-            'como_postularse' => trim((string)($_POST['como_postularse'] ?? '')),
-            'fuente'          => trim((string)($_POST['fuente'] ?? '')),
+            'titulo_puesto'      => trim((string)($_POST['titulo_puesto'] ?? '')),
+            'empresa'            => trim((string)($_POST['empresa'] ?? '')),
+            'empresa_conocida'   => !empty($_POST['empresa_conocida']) ? 1 : 0,
+            'aviso_pago'         => !empty($_POST['aviso_pago']) ? 1 : 0,
+            'localidad'          => trim((string)($_POST['localidad'] ?? '')),
+            'descripcion'        => trim((string)($_POST['descripcion'] ?? '')),
+            'tareas'             => trim((string)($_POST['tareas'] ?? '')),
+            'requisitos'         => trim((string)($_POST['requisitos'] ?? '')),
+            'info_extra'         => trim((string)($_POST['info_extra'] ?? '')),
+            'como_postularse'    => trim((string)($_POST['como_postularse'] ?? '')),
+            'fuente'             => trim((string)($_POST['fuente'] ?? '')),
+            'fecha_publicacion'  => $_POST['fecha_publicacion'] ?? '',
+            'horario_publicacion'=> $_POST['horario_publicacion'] ?? '',
         ];
 
         if ($datos['titulo_puesto'] === '' || $datos['localidad'] === '') {
@@ -133,14 +137,20 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
             try {
                 $pdo->prepare("
                     UPDATE ofertas_laborales
-                    SET titulo_puesto = ?, empresa = ?, localidad = ?, descripcion = ?, tareas = ?,
+                    SET titulo_puesto = ?, empresa = ?, empresa_conocida = ?, aviso_pago = ?,
+                        localidad = ?, descripcion = ?, tareas = ?,
                         requisitos = ?, info_extra = ?, como_postularse = ?, fuente = ?,
+                        fecha_publicacion = ?, horario_publicacion = ?,
                         estado = IF(estado IN ('generado','publicado'), estado, 'revisado')
                     WHERE id = ?
                 ")->execute([
-                    $datos['titulo_puesto'], $datos['empresa'], $datos['localidad'], $datos['descripcion'],
+                    $datos['titulo_puesto'], $datos['empresa'],
+                    $datos['empresa_conocida'], $datos['aviso_pago'],
+                    $datos['localidad'], $datos['descripcion'],
                     $datos['tareas'], $datos['requisitos'], $datos['info_extra'],
-                    $datos['como_postularse'], $datos['fuente'], $ofertaId,
+                    $datos['como_postularse'], $datos['fuente'],
+                    $datos['fecha_publicacion'], $datos['horario_publicacion'],
+                    $ofertaId,
                 ]);
                 $oferta = array_merge($oferta, $datos);
             } catch (PDOException $e) {
@@ -681,15 +691,11 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
         <div class="tab-panels">
             <!-- ================= IMAGEN ORIGINAL ================= -->
             <div class="tab-panel active" id="panel-imagen">
-                <details class="panel accordion" open>
-                    <summary class="accordion-summary">
-                        <div class="panel-head">
-                            <h2 class="panel-title">Imagen original</h2>
-                            <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
-                        </div>
-                    </summary>
-                    <div class="accordion-body">
-                        <div class="img-frame img-original">
+                <div class="panel-head">
+                    <h2 class="panel-title">Imagen original</h2>
+                    <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
+                </div>
+                <div class="img-frame img-original">
                             <?php if ($imagenOriginalExiste): ?>
                                 <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
                             <?php else: ?>
@@ -701,50 +707,57 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                             <span>#<?= h($oferta['id']) ?></span>
                         </div>
                     </div>
-                </details>
-            </div>
+                </div>
 
             <!-- ================= DATOS DE LA OFERTA ================= -->
             <div class="tab-panel" id="panel-datos">
-                <details class="panel accordion">
-                    <summary class="accordion-summary">
-                        <div class="panel-head">
-                            <h2 class="panel-title">Datos de la oferta</h2>
-                            <span class="panel-meta">Revisión humana</span>
-                        </div>
-                    </summary>
-                    <div class="accordion-body">
+                <div class="panel-head">
+                    <h2 class="panel-title">Datos de la oferta</h2>
+                    <span class="panel-meta">Revisión humana</span>
+                </div>
 
-                        <div class="grid-2">
-                            <div class="field">
-                                <label class="label" for="titulo_puesto">Puesto <span class="req">Obligatorio</span></label>
-                                <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
-                            </div>
-                            <div class="field">
-                                <label class="label" for="empresa">Empresa</label>
-                                <input class="input" type="text" id="empresa" name="empresa" value="<?= h($oferta['empresa'] ?? '') ?>">
-                            </div>
-                        </div>
-                        <div class="grid-2">
-                            <div class="field">
-                                <label class="label" for="localidad">Localidad <span class="req">Obligatorio</span></label>
-                                <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
-                            </div>
-                            <div class="field">
-                                <label class="label" for="fuente">Fuente</label>
-                                <input class="input" type="text" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>" maxlength="500" placeholder="URL, email o texto de origen">
-                            </div>
-                        </div>
-                        <div class="grid-2">
-                            <div class="field">
-                                <label class="label" for="fecha_publicacion">Fecha de publicación</label>
-                                <input class="input" type="date" id="fecha_publicacion" name="fecha_publicacion" value="<?= h($oferta['fecha_publicacion'] ?? '') ?>">
-                            </div>
-                            <div class="field">
-                                <label class="label" for="horario_publicacion">Horario de publicación</label>
-                                <input class="input" type="time" id="horario_publicacion" name="horario_publicacion" value="<?= h($oferta['horario_publicacion'] ?? '') ?>">
-                            </div>
-                        </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label class="label" for="titulo_puesto">Puesto <span class="req">Obligatorio</span></label>
+                        <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="empresa">Empresa</label>
+                        <input class="input" type="text" id="empresa" name="empresa" value="<?= h($oferta['empresa'] ?? '') ?>">
+                    </div>
+                    <div class="field">
+                        <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
+                            <input type="checkbox" name="empresa_conocida" value="1" style="width:auto; margin:0;" <?= !empty($oferta['empresa_conocida']) ? 'checked' : '' ?>>
+                            ¿Se trata de una empresa conocida en el medio?
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
+                            <input type="checkbox" name="aviso_pago" value="1" style="width:auto; margin:0;" <?= !empty($oferta['aviso_pago']) ? 'checked' : '' ?>>
+                            ¿Se trata de un aviso pago?
+                        </label>
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label class="label" for="localidad">Localidad <span class="req">Obligatorio</span></label>
+                        <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="fuente">Fuente</label>
+                        <input class="input" type="text" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>" maxlength="500" placeholder="URL, email o texto de origen">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label class="label" for="fecha_publicacion">Fecha de publicación</label>
+                        <input class="input" type="date" id="fecha_publicacion" name="fecha_publicacion" value="<?= h($oferta['fecha_publicacion'] ?? '') ?>">
+                    </div>
+                    <div class="field">
+                        <label class="label" for="horario_publicacion">Horario de publicación</label>
+                        <input class="input" type="time" id="horario_publicacion" name="horario_publicacion" value="<?= h($oferta['horario_publicacion'] ?? '') ?>">
+                    </div>
+                </div>
 
                         <div class="field">
                             <label class="label" for="descripcion">Descripción</label>
@@ -776,21 +789,15 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                             <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
                         </div>
                         <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
-                    </div>
-                </details>
             </div>
 
             <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
             <div class="tab-panel" id="panel-blog">
-                <details class="panel accordion">
-                    <summary class="accordion-summary">
-                        <div class="panel-head">
-                            <h2 class="panel-title">Artículo para el blog</h2>
-                            <span class="panel-meta">Blogger · SEO</span>
-                        </div>
-                    </summary>
-                    <div class="accordion-body">
-                    <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. La opción «Generar blog + 3 redes (1 IA)» crea todo junto con una sola llamada; «Generar texto con IA» solo reescribe el artículo. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
+                <div class="panel-head">
+                    <h2 class="panel-title">Artículo para el blog</h2>
+                    <span class="panel-meta">Blogger · SEO</span>
+                </div>
+                <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. La opción «Generar blog + 3 redes (1 IA)» crea todo junto con una sola llamada; «Generar texto con IA» solo reescribe el artículo. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
 
                     <div class="toolbar">
                         <?php if (!$publicacion && !$blogBloqueado): ?>
@@ -872,8 +879,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     <?php else: ?>
                         <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar otro texto con IA».</p>
                     <?php endif; ?>
-                    </div>
-                </details>
+                </div>
             </div>
 
             <!-- ================= REDES SOCIALES ================= -->
@@ -889,14 +895,10 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 $redPendienteUrl = $textoCopia !== '' && empty($oferta['url_blog']) && str_contains($textoCopia, '[ENLACE_AL_BLOG]');
                 ?>
                 <div class="tab-panel" id="panel-<?= h($red) ?>">
-                    <details class="panel accordion">
-                        <summary class="accordion-summary">
-                            <div class="panel-head">
-                                <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
-                                <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
-                            </div>
-                        </summary>
-                        <div class="accordion-body">
+                    <div class="panel-head">
+                        <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
+                        <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
+                    </div>
                         <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
 
                         <div class="toolbar">
@@ -938,8 +940,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                 </figure>
                             </div>
                         </div>
-                        </div>
-                    </details>
                 </div>
             <?php endforeach; ?>
         </div>
