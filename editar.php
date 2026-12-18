@@ -735,6 +735,16 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                 <input class="input" type="text" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>" maxlength="500" placeholder="URL, email o texto de origen">
                             </div>
                         </div>
+                        <div class="grid-2">
+                            <div class="field">
+                                <label class="label" for="fecha_publicacion">Fecha de publicación</label>
+                                <input class="input" type="date" id="fecha_publicacion" name="fecha_publicacion" value="<?= h($oferta['fecha_publicacion'] ?? '') ?>">
+                            </div>
+                            <div class="field">
+                                <label class="label" for="horario_publicacion">Horario de publicación</label>
+                                <input class="input" type="time" id="horario_publicacion" name="horario_publicacion" value="<?= h($oferta['horario_publicacion'] ?? '') ?>">
+                            </div>
+                        </div>
 
                         <div class="field">
                             <label class="label" for="descripcion">Descripción</label>
