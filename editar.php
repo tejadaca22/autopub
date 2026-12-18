@@ -105,7 +105,7 @@ try {
 // ------------------------------------------------------------------
 if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
     $accion = (string)$_POST['accion'];
-    $accionesSimples = ['guardar_datos', 'generar_blog', 'publicar_blog', 'reintentar_url'];
+    $accionesSimples = ['guardar_datos', 'generar_blog', 'generar_todo', 'publicar_blog', 'reintentar_url'];
     $esAccionRed = preg_match('/^(generar|publicar)_(facebook|instagram|linkedin)$/', $accion, $matchRed) === 1;
     $accionConocida = in_array($accion, $accionesSimples, true) || $esAccionRed;
 
@@ -269,6 +269,103 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                             }
                         } catch (Throwable $e) {
                             $mensaje = 'Error generando el artículo del blog: ' . $e->getMessage();
+                            $tipoMensaje = 'error';
+                        }
+                    }
+                }
+
+                // ---------- GENERAR BLOG + 3 REDES EN UNA SOLA LLAMADA ----------
+                elseif ($accion === 'generar_todo') {
+                    if (!empty($oferta['url_blog'])
+                        || ($publicacion && ($publicacion['estado_blogger'] ?? '') === 'publicado')
+                    ) {
+                        $mensaje = 'El artículo ya fue enviado o publicado en Blogger; no se puede regenerar.';
+                        $tipoMensaje = 'error';
+                    } else {
+                        try {
+                            $cliente = new OpenRouterClient();
+                            // Una sola llamada: artículo HTML + copia para las 3 redes
+                            $resultado = $cliente->redactarContenido($oferta, '[ENLACE_AL_BLOG]');
+
+                            if (!$resultado['success']) {
+                                $mensaje = 'Error de IA generando el contenido: ' . ($resultado['error'] ?? 'desconocido');
+                                $tipoMensaje = 'error';
+                            } else {
+                                $datosIA = is_array($resultado['data']) ? $resultado['data'] : [];
+                                $tituloSeo = trim((string)($datosIA['titulo_seo'] ?? ''));
+                                $resumenSeo = trim((string)($datosIA['resumen_seo'] ?? ''));
+                                $etiquetas = trim((string)($datosIA['etiquetas'] ?? ''));
+                                $contenidoHtml = trim((string)($datosIA['contenido_html'] ?? ''));
+                                $copiaRedes = trim((string)($datosIA['copia_redes'] ?? ''));
+
+                                if ($tituloSeo === '' || $contenidoHtml === '') {
+                                    $mensaje = 'La IA no devolvió el título SEO o el bloque HTML del artículo.';
+                                    $tipoMensaje = 'error';
+                                } else {
+                                    $pdo->beginTransaction();
+
+                                    if ($publicacion) {
+                                        $pdo->prepare("
+                                            UPDATE publicaciones_blog
+                                            SET titulo = ?, resumen_seo = ?, etiquetas = ?, contenido_html = ?,
+                                                estado_blogger = 'borrador', url_publicado = NULL, intento_email = 0,
+                                                fecha_enviado = NOW()
+                                            WHERE id = ?
+                                        ")->execute([$tituloSeo, $resumenSeo, $etiquetas, $contenidoHtml, $publicacion['id']]);
+                                    } else {
+                                        $pdo->prepare("
+                                            INSERT INTO publicaciones_blog
+                                            (oferta_id, titulo, resumen_seo, etiquetas, contenido_html, estado_blogger, intento_email)
+                                            VALUES (?, ?, ?, ?, ?, 'borrador', 0)
+                                        ")->execute([$ofertaId, $tituloSeo, $resumenSeo, $etiquetas, $contenidoHtml]);
+                                    }
+
+                                    // Una pieza por plataforma con el mismo copy (se puede personalizar después)
+                                    $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ?")->execute([$ofertaId]);
+                                    $copiaBase = $copiaRedes !== '' ? $copiaRedes : '[ENLACE_AL_BLOG]';
+                                    foreach (['facebook', 'instagram', 'linkedin'] as $plataforma) {
+                                        $pdo->prepare("
+                                            INSERT INTO piezas_redes_sociales
+                                            (oferta_id, plataforma, archivo_imagen, texto_copia, estado)
+                                            VALUES (?, ?, ?, ?, 'generado')
+                                        ")->execute([
+                                            $ofertaId,
+                                            $plataforma,
+                                            $ofertaId . '_' . $plataforma . '.jpg',
+                                            $copiaBase,
+                                        ]);
+                                    }
+
+                                    $pdo->prepare("UPDATE ofertas_laborales SET estado = 'generado' WHERE id = ?")
+                                        ->execute([$ofertaId]);
+                                    $pdo->commit();
+
+                                    $errorImagenes = null;
+                                    try {
+                                        $composer = new ImageComposer();
+                                        $composer->generarTodas($oferta, $ofertaId);
+                                    } catch (Throwable $e) {
+                                        $errorImagenes = $e->getMessage();
+                                    }
+
+                                    if ($errorImagenes === null) {
+                                        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                            ->execute(['generar_todo', "Oferta #$ofertaId contenido completo (blog + 3 redes) generado con una sola llamada IA"]);
+                                        $mensaje = 'Blog y las 3 redes generados con una sola llamada de IA. Revisá cada pieza y publicá.';
+                                        $tipoMensaje = 'exito';
+                                    } else {
+                                        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                            ->execute(['generar_error', "Oferta #$ofertaId: imágenes no generadas: $errorImagenes"]);
+                                        $mensaje = 'El contenido se generó y guardó, pero falló la creación de imágenes: ' . $errorImagenes;
+                                        $tipoMensaje = 'error';
+                                    }
+                                }
+                            }
+                        } catch (Throwable $e) {
+                            if ($pdo->inTransaction()) {
+                                $pdo->rollBack();
+                            }
+                            $mensaje = 'Error generando el contenido completo: ' . $e->getMessage();
                             $tipoMensaje = 'error';
                         }
                     }
@@ -654,9 +751,14 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
             </div>
         </summary>
         <div class="accordion-body">
-        <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
+        <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. La opción «Generar blog + 3 redes (1 IA)» crea todo junto con una sola llamada; «Generar texto con IA» solo reescribe el artículo. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
 
         <div class="toolbar">
+            <?php if (!$publicacion && !$blogBloqueado): ?>
+                <button type="submit" name="accion" value="generar_todo" class="btn btn-primary"
+                    onclick="return confirm('¿Generar el artículo del blog y las 3 redes con una sola llamada de IA? Se crean las 4 piezas y las imágenes.')">Generar blog + 3 redes (1 IA)</button>
+            <?php endif; ?>
+
             <button type="submit" name="accion" value="generar_blog" class="btn"
                 <?php if ($blogBloqueado): ?>disabled title="Ya fue enviado o publicado en Blogger"<?php endif; ?>>Generar texto con IA</button>
 

@@ -86,51 +86,12 @@ PROMPT;
             return ['success' => false, 'data' => null, 'error' => 'Error codificando el payload'];
         }
 
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL            => $this->baseUrl . '/chat/completions',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $jsonPayload,
-            CURLOPT_TIMEOUT        => $this->timeout,
-            CURLOPT_CONNECTTIMEOUT => 15,
-            CURLOPT_HTTPHEADER     => [
-                'Authorization: Bearer ' . $this->apiKey,
-                'Content-Type: application/json',
-                'HTTP-Referer: ' . APP_URL,
-                'X-Title: Autopub Ofertas Laborales',
-            ],
-        ]);
-
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-        curl_close($ch);
-
-        if ($response === false) {
-            return ['success' => false, 'data' => null, 'error' => 'Error de cURL: ' . $curlError];
+        $resultado = $this->requestWithRetry($payload);
+        if (!$resultado['success']) {
+            return $resultado;
         }
 
-        if ($httpCode !== 200) {
-            return ['success' => false, 'data' => null, 'error' => "OpenRouter respondió HTTP $httpCode: $response"];
-        }
-
-        $decoded = json_decode($response, true);
-        if ($decoded === null || !isset($decoded['choices'][0]['message']['content'])) {
-            return ['success' => false, 'data' => null, 'error' => 'Respuesta inesperada de OpenRouter: ' . $response];
-        }
-
-        $content = trim($decoded['choices'][0]['message']['content']);
-
-        // Remover posibles bloques de markdown ```json ... ```
-        $content = preg_replace('/^```(?:json)?\s*/i', '', $content);
-        $content = preg_replace('/\s*```$/i', '', $content);
-        $content = trim($content);
-
-        $data = json_decode($content, true);
-        if ($data === null) {
-            return ['success' => false, 'data' => null, 'error' => 'La IA no devolvió JSON válido: ' . $content];
-        }
+        $data = $resultado['data'];
 
         // Normalizar claves esperadas
         $normalizado = [
@@ -286,6 +247,7 @@ PROMPT;
 
     /**
      * Envía un prompt de texto a OpenRouter y devuelve el JSON parseado.
+     * Con reintentos exponenciales + jitter para rate limits (429) y errores 5xx.
      *
      * @return array{success: bool, data: array|null, error: string|null}
      */
@@ -300,40 +262,88 @@ PROMPT;
             'max_tokens'  => $maxTokens,
         ];
 
+        return $this->requestWithRetry($payload);
+    }
+
+    /**
+     * Ejecuta la petición HTTP con reintentos (exponential backoff + jitter).
+     * Reintenta en: 429 (rate limit), 500-599 (server errors), timeout de red.
+     *
+     * @param array $payload Payload ya codificado como array (se hará json_encode interno)
+     * @return array{success: bool, data: array|null, error: string|null}
+     */
+    private function requestWithRetry(array $payload): array
+    {
         $jsonPayload = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($jsonPayload === false) {
             return ['success' => false, 'data' => null, 'error' => 'Error codificando el payload'];
         }
 
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL            => $this->baseUrl . '/chat/completions',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $jsonPayload,
-            CURLOPT_TIMEOUT        => $this->timeout,
-            CURLOPT_CONNECTTIMEOUT => 15,
-            CURLOPT_HTTPHEADER     => [
-                'Authorization: Bearer ' . $this->apiKey,
-                'Content-Type: application/json',
-                'HTTP-Referer: ' . APP_URL,
-                'X-Title: Autopub Ofertas Laborales',
-            ],
-        ]);
+        $maxRetries = 3;
+        $baseDelayMs = 1500; // 1.5s base
+        $maxDelayMs = 10000; // cap 10s
+        $attempt = 0;
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-        curl_close($ch);
+        while (true) {
+            $attempt++;
 
-        if ($response === false) {
-            return ['success' => false, 'data' => null, 'error' => 'Error de cURL: ' . $curlError];
-        }
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL            => $this->baseUrl . '/chat/completions',
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $jsonPayload,
+                CURLOPT_TIMEOUT        => $this->timeout,
+                CURLOPT_CONNECTTIMEOUT => 15,
+                CURLOPT_HTTPHEADER     => [
+                    'Authorization: Bearer ' . $this->apiKey,
+                    'Content-Type: application/json',
+                    'HTTP-Referer: ' . APP_URL,
+                    'X-Title: Autopub Ofertas Laborales',
+                ],
+            ]);
 
-        if ($httpCode !== 200) {
+            $response = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlError = curl_error($ch);
+            curl_close($ch);
+
+            // Error de red/timeout → reintentar
+            if ($response === false) {
+                if ($attempt <= $maxRetries && $this->isRetriableCurlError($curlError)) {
+                    $this->sleepWithJitter($attempt, $baseDelayMs, $maxDelayMs);
+                    continue;
+                }
+                return ['success' => false, 'data' => null, 'error' => 'Error de cURL: ' . $curlError];
+            }
+
+            // HTTP 200 → procesar respuesta
+            if ($httpCode === 200) {
+                return $this->parseResponse($response);
+            }
+
+            // Rate limit (429) o errores 5xx → reintentar
+            if ($attempt <= $maxRetries && ($httpCode === 429 || ($httpCode >= 500 && $httpCode < 600))) {
+                // Si viene header Retry-After, usarlo (segundos)
+                $retryAfter = $this->extractRetryAfter($response);
+                if ($retryAfter > 0) {
+                    usleep($retryAfter * 1000000);
+                } else {
+                    $this->sleepWithJitter($attempt, $baseDelayMs, $maxDelayMs);
+                }
+                continue;
+            }
+
+            // Otros HTTP error → no reintentar
             return ['success' => false, 'data' => null, 'error' => "OpenRouter respondió HTTP $httpCode: $response"];
         }
+    }
 
+    /**
+     * Parsea la respuesta JSON de OpenRouter y extrae el contenido.
+     */
+    private function parseResponse(string $response): array
+    {
         $decoded = json_decode($response, true);
         if ($decoded === null || !isset($decoded['choices'][0]['message']['content'])) {
             return ['success' => false, 'data' => null, 'error' => 'Respuesta inesperada de OpenRouter: ' . $response];
@@ -350,6 +360,45 @@ PROMPT;
         }
 
         return ['success' => true, 'data' => $data, 'error' => null];
+    }
+
+    /**
+     * Determina si un error de cURL es reintentable (timeout, conexión, DNS, etc.)
+     */
+    private function isRetriableCurlError(string $curlError): bool
+    {
+        if ($curlError === '') return false;
+        $retriableCodes = [CURLE_OPERATION_TIMEOUTED, CURLE_COULDNT_CONNECT, CURLE_COULDNT_RESOLVE_HOST, CURLE_RECV_ERROR, CURLE_SEND_ERROR, CURLE_SSL_CONNECT_ERROR];
+        // curl_errno no disponible aquí; usamos string matching
+        $retriableStrings = ['timeout', 'connection timed out', 'could not resolve', 'connection refused', 'network is unreachable', 'ssl connect error'];
+        $lower = strtolower($curlError);
+        foreach ($retriableStrings as $s) {
+            if (str_contains($lower, $s)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Extrae segundos del header Retry-After si viene en el body (OpenRouter a veces lo incluye en JSON error).
+     */
+    private function extractRetryAfter(string $response): int
+    {
+        $decoded = json_decode($response, true);
+        if ($decoded && isset($decoded['error']['metadata']['retry_after'])) {
+            return (int)$decoded['error']['metadata']['retry_after'];
+        }
+        // También buscar en headers si los tuviéramos (no están en $response)
+        return 0;
+    }
+
+    /**
+     * Sleep exponencial con jitter: base * 2^(attempt-1) + random(0-250ms), cap al maxDelayMs.
+     */
+    private function sleepWithJitter(int $attempt, int $baseDelayMs, int $maxDelayMs): void
+    {
+        $delay = min($baseDelayMs * (1 << ($attempt - 1)), $maxDelayMs);
+        $jitter = random_int(0, 250);
+        usleep(($delay + $jitter) * 1000);
     }
 
     /**
@@ -434,64 +483,6 @@ RESPUESTA: EXCLUSIVAMENTE JSON VÁLIDO con claves:
 }
 PROMPT;
 
-        $payload = [
-            'model'    => $model,
-            'messages' => [
-                ['role' => 'user', 'content' => $prompt],
-            ],
-            'temperature' => 0.3,
-            'max_tokens'  => 2000,
-        ];
-
-        $jsonPayload = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($jsonPayload === false) {
-            return ['success' => false, 'data' => null, 'error' => 'Error codificando el payload'];
-        }
-
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL            => $this->baseUrl . '/chat/completions',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $jsonPayload,
-            CURLOPT_TIMEOUT        => $this->timeout,
-            CURLOPT_CONNECTTIMEOUT => 15,
-            CURLOPT_HTTPHEADER     => [
-                'Authorization: Bearer ' . $this->apiKey,
-                'Content-Type: application/json',
-                'HTTP-Referer: ' . APP_URL,
-                'X-Title: Autopub Ofertas Laborales',
-            ],
-        ]);
-
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-        curl_close($ch);
-
-        if ($response === false) {
-            return ['success' => false, 'data' => null, 'error' => 'Error de cURL: ' . $curlError];
-        }
-
-        if ($httpCode !== 200) {
-            return ['success' => false, 'data' => null, 'error' => "OpenRouter respondió HTTP $httpCode: $response"];
-        }
-
-        $decoded = json_decode($response, true);
-        if ($decoded === null || !isset($decoded['choices'][0]['message']['content'])) {
-            return ['success' => false, 'data' => null, 'error' => 'Respuesta inesperada de OpenRouter: ' . $response];
-        }
-
-        $content = trim($decoded['choices'][0]['message']['content']);
-        $content = preg_replace('/^```(?:json)?\s*/i', '', $content);
-        $content = preg_replace('/\s*```$/i', '', $content);
-        $content = trim($content);
-
-        $data = json_decode($content, true);
-        if ($data === null) {
-            return ['success' => false, 'data' => null, 'error' => 'La IA no devolvió JSON válido: ' . $content];
-        }
-
-        return ['success' => true, 'data' => $data, 'error' => null];
+        return $this->solicitarJson($prompt, $model, 2000, 0.3);
     }
 }
