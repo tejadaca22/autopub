@@ -303,7 +303,8 @@ Proyecto personal para automatización propia. Código abierto para adaptar a tu
 
 ## Cambios pendientes / A realizar
 
-- [ ] Ejecutar `ALTER TABLE` en la BD de producción para agregar las columnas nuevas (ver `gitignore/database.sql`)
+- [x] **Verificado en producción:** las columnas `empresa_conocida`, `aviso_pago` y `horario_publicacion` ya existen en `ofertas_laborales` (consulta a `information_schema.COLUMNS` devolvió las 3) → **no ejecutar `ALTER TABLE`**
+- [x] Cambio de BD completado sin necesidad de nuevos `ALTER`
 
 ---
 

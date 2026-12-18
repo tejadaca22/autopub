@@ -71,6 +71,46 @@ Hostinger puede tardar unos segundos en reflejar el deploy. Si sigue viejo, prob
 | 503 | `.htaccess` roto o sobrecarga del servidor | Renombrar `.htaccess` a `.bak` y probar; si sigue, ticket a Hostinger |
 | `#1060 columna duplicada` | La columna ya existe en BD | No repetir `ALTER`; verificar estructura y continuar |
 
+## Comprobación previa de columnas antes de ALTER TABLE (obligatorio)
+
+**Regla:** nunca ejecutar un `ALTER TABLE ... ADD COLUMN` sin antes verificar si la columna ya existe. Si se agrega cuando ya está, da `#1060 Columna duplicada` y ensucia la BD. Siempre primero consultar `information_schema.COLUMNS`.
+
+### 1. Consulta para verificar columnas existentes
+
+En phpMyAdmin de Hostinger, seleccionar la BD (`u947716747_autopub`) y ejecutar en la pestaña **SQL**:
+
+```sql
+SELECT COLUMN_NAME
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'u947716747_autopub'
+  AND TABLE_NAME = 'ofertas_laborales'
+  AND COLUMN_NAME IN ('empresa_conocida', 'aviso_pago', 'horario_publicacion');
+```
+
+Interpretación:
+- Si devuelve filas → esa columna **ya existe** → no volver a agregarla.
+- Si devuelve 0 filas → **falta** → ahí sí hace falta el `ALTER TABLE` (solo para las que no devolvió).
+
+### 2. Patrón general (cualquier tabla/columna nueva)
+
+```sql
+SELECT COLUMN_NAME
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME = 'nombre_tabla'
+  AND COLUMN_NAME = 'nombre_columna';
+```
+
+- 1 fila → existe.
+- 0 filas → no existe.
+
+### 3. Flujo cuando falta una columna
+
+1. Ejecutar la consulta de verificación.
+2. Solo `ADD COLUMN` para las que no existan.
+3. Recién después, si el agente no puede ejecutar SQL, **pedir al usuario exactamente las 3 filas que faltaron** y el `ALTER` con solo esas columnas.
+4. Si el `ALTER` falla con `#1060`, verificar con la consulta si esa columna ya se agregó y continuar sin repetirla.
+
 ## Límites del agente
 - NO puede editar archivos del hosting que no estén en el repo GitHub (ej. `/home/USUARIO/autopub-config/.env`) → pedir al usuario.
 - NO puede entrar a phpMyAdmin ni hPanel sin credenciales → pedir al usuario solo para SQL/BD.
