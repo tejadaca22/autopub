@@ -149,6 +149,47 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                 $tipoMensaje = 'error';
             }
 
+            // Persistir ediciones manuales de los textos generados (no en acciones de generación con IA)
+            if ($guardadoOk && !str_starts_with($accion, 'generar_')) {
+                try {
+                    if ($publicacion) {
+                        $tituloPost = trim((string)($_POST['titulo_seo'] ?? ''));
+                        $resumenPost = trim((string)($_POST['resumen_seo'] ?? ''));
+                        $etiquetasPost = trim((string)($_POST['etiquetas'] ?? ''));
+                        $htmlPost = (string)($_POST['contenido_html'] ?? '');
+                        $publicacion['titulo'] = $tituloPost !== '' ? $tituloPost : (string)$publicacion['titulo'];
+                        $publicacion['resumen_seo'] = $resumenPost;
+                        $publicacion['etiquetas'] = $etiquetasPost;
+                        $publicacion['contenido_html'] = $htmlPost;
+                        $pdo->prepare("
+                            UPDATE publicaciones_blog
+                            SET titulo = ?, resumen_seo = ?, etiquetas = ?, contenido_html = ?
+                            WHERE id = ?
+                        ")->execute([
+                            $publicacion['titulo'], $publicacion['resumen_seo'],
+                            $publicacion['etiquetas'], $publicacion['contenido_html'],
+                            $publicacion['id'],
+                        ]);
+                    }
+                    foreach (['facebook', 'instagram', 'linkedin'] as $redPersist) {
+                        if (!array_key_exists('copia_' . $redPersist, $_POST)) {
+                            continue;
+                        }
+                        $copiaPost = trim((string)$_POST['copia_' . $redPersist]);
+                        $piezaPersist = $piezas[$redPersist] ?? null;
+                        if ($piezaPersist) {
+                            $piezas[$redPersist]['texto_copia'] = $copiaPost;
+                            $pdo->prepare("UPDATE piezas_redes_sociales SET texto_copia = ? WHERE id = ?")
+                                ->execute([$copiaPost, $piezaPersist['id']]);
+                        }
+                    }
+                } catch (PDOException $e) {
+                    $guardadoOk = false;
+                    $mensaje = 'Error guardando las ediciones de los textos generados: ' . $e->getMessage();
+                    $tipoMensaje = 'error';
+                }
+            }
+
             if ($guardadoOk && $accion === 'guardar_datos') {
                 try {
                     $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
@@ -519,11 +560,14 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 <form method="POST" action="editar.php?oferta_id=<?= h($oferta['id']) ?>" id="oferta-form">
     <input type="hidden" name="oferta_id" value="<?= h($oferta['id']) ?>">
 
-    <div class="split">
-        <aside class="panel split-side" style="--d:.05s">
+    <details class="panel accordion" open>
+        <summary class="accordion-summary">
             <div class="panel-head">
                 <h2 class="panel-title">Imagen original</h2>
+                <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
             </div>
+        </summary>
+        <div class="accordion-body">
             <div class="img-frame img-original">
                 <?php if ($imagenOriginalExiste): ?>
                     <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
@@ -535,13 +579,17 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
                 <span>#<?= h($oferta['id']) ?></span>
             </div>
-        </aside>
+        </div>
+    </details>
 
-        <section class="panel" style="--d:.1s">
+    <details class="panel accordion">
+        <summary class="accordion-summary">
             <div class="panel-head">
                 <h2 class="panel-title">Datos de la oferta</h2>
                 <span class="panel-meta">Revisión humana</span>
             </div>
+        </summary>
+        <div class="accordion-body">
 
             <div class="grid-2">
                 <div class="field">
@@ -594,15 +642,18 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
             </div>
             <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
-        </section>
-    </div>
+        </div>
+    </details>
 
     <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
-    <section class="panel" id="blog" style="--d:.16s">
-        <div class="panel-head">
-            <h2 class="panel-title">Artículo para el blog</h2>
-            <span class="panel-meta">Blogger · SEO</span>
-        </div>
+    <details class="panel accordion" id="blog">
+        <summary class="accordion-summary">
+            <div class="panel-head">
+                <h2 class="panel-title">Artículo para el blog</h2>
+                <span class="panel-meta">Blogger · SEO</span>
+            </div>
+        </summary>
+        <div class="accordion-body">
         <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
 
         <div class="toolbar">
@@ -639,26 +690,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 
         <?php if ($publicacion): ?>
             <div class="field">
-                <label class="label" for="titulo_seo">Título SEO</label>
-                <input class="input" type="text" id="titulo_seo" value="<?= h($publicacion['titulo'] ?? '') ?>" readonly>
-            </div>
-            <div class="field">
-                <label class="label" for="resumen_seo">Resumen SEO</label>
-                <textarea id="resumen_seo" rows="3" readonly><?= h($publicacion['resumen_seo'] ?? '') ?></textarea>
-            </div>
-            <div class="field">
-                <label class="label" for="etiquetas">Etiquetas</label>
-                <input class="input" type="text" id="etiquetas" value="<?= h($publicacion['etiquetas'] ?? '') ?>" readonly>
-            </div>
-            <div class="field">
-                <label class="label" for="contenido_html">Bloque de código HTML</label>
-                <textarea class="code-area" id="contenido_html" readonly rows="12"><?= h($publicacion['contenido_html'] ?? '') ?></textarea>
-            </div>
-            <div class="field">
-                <span class="label">Vista previa HTML</span>
-                <div class="prose"><?= $publicacion['contenido_html'] ?? '' ?></div>
-            </div>
-            <div class="field" style="margin-bottom:0;">
                 <span class="label">Imágenes generadas</span>
                 <div class="media-grid media-grid--single">
                     <figure class="media-card">
@@ -673,10 +704,33 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     </figure>
                 </div>
             </div>
+            <div class="field">
+                <label class="label" for="titulo_seo">Título SEO</label>
+                <input class="input" type="text" id="titulo_seo" name="titulo_seo" value="<?= h($publicacion['titulo'] ?? '') ?>">
+            </div>
+            <div class="field">
+                <label class="label" for="resumen_seo">Resumen SEO</label>
+                <textarea id="resumen_seo" name="resumen_seo" rows="3"><?= h($publicacion['resumen_seo'] ?? '') ?></textarea>
+            </div>
+            <div class="field">
+                <label class="label" for="etiquetas">Etiquetas</label>
+                <input class="input" type="text" id="etiquetas" name="etiquetas" value="<?= h($publicacion['etiquetas'] ?? '') ?>">
+            </div>
+            <div class="editor-grid">
+                <div class="field">
+                    <label class="label" for="contenido_html">Bloque de código HTML</label>
+                    <textarea class="code-area" id="contenido_html" name="contenido_html" rows="16"><?= h($publicacion['contenido_html'] ?? '') ?></textarea>
+                </div>
+                <div class="field">
+                    <span class="label">Vista previa HTML</span>
+                    <div class="prose editor-preview"><?= $publicacion['contenido_html'] ?? '' ?></div>
+                </div>
+            </div>
         <?php else: ?>
             <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar texto con IA».</p>
         <?php endif; ?>
-    </section>
+        </div>
+    </details>
 
     <!-- ================= REDES SOCIALES ================= -->
     <?php foreach ($ordenRedes as $i => $red): ?>
@@ -690,11 +744,14 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
         $estadoPieza = (string)($pieza['estado'] ?? 'sin generar');
         $redPendienteUrl = $textoCopia !== '' && empty($oferta['url_blog']) && str_contains($textoCopia, '[ENLACE_AL_BLOG]');
         ?>
-        <section class="panel" id="<?= h($red) ?>" style="--d:<?= number_format(0.22 + $i * 0.05, 2, '.', '') ?>s">
-            <div class="panel-head">
-                <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
-                <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
-            </div>
+        <details class="panel accordion" id="<?= h($red) ?>">
+            <summary class="accordion-summary">
+                <div class="panel-head">
+                    <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
+                    <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
+                </div>
+            </summary>
+            <div class="accordion-body">
             <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
 
             <div class="toolbar">
@@ -716,7 +773,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 
             <div class="field">
                 <label class="label" for="copia_<?= h($red) ?>">Descripción o copy</label>
-                <textarea id="copia_<?= h($red) ?>" rows="6" readonly placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
+                <textarea id="copia_<?= h($red) ?>" name="copia_<?= h($red) ?>" rows="6" placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
             </div>
 
             <div class="field" style="margin-bottom:0;">
@@ -734,7 +791,8 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     </figure>
                 </div>
             </div>
-        </section>
+            </div>
+        </details>
     <?php endforeach; ?>
 </form>
 <?php endif; ?>

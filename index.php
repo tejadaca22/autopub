@@ -356,6 +356,10 @@ ui_start(
             selectAll.checked = visibles > 0 && n === visibles;
             selectAll.indeterminate = n > 0 && n < visibles;
         }
+        filas.forEach(function (f) {
+            var cb = f.querySelector('.row-check');
+            if (cb) f.classList.toggle('fila-seleccionada', cb.checked);
+        });
     }
 
     function limpiarSeleccion() {
@@ -435,6 +439,26 @@ ui_start(
         });
     }
 
+    var omitirConfirmLote = false;
+    if (btnLote) {
+        btnLote.addEventListener('click', function (ev) {
+            if (omitirConfirmLote) {
+                omitirConfirmLote = false;
+                return;
+            }
+            var n = seleccionadas().length;
+            if (n === 0) {
+                ev.preventDefault();
+                return;
+            }
+            var msg = '¿Eliminar ' + n + (n === 1 ? ' oferta' : ' ofertas')
+                + '? Se eliminarán también sus artículos y piezas generadas.';
+            if (!window.confirm(msg)) {
+                ev.preventDefault();
+            }
+        });
+    }
+
     Array.prototype.slice.call(document.querySelectorAll('.btn-row-del')).forEach(function (btn) {
         btn.addEventListener('click', function (ev) {
             ev.preventDefault();
@@ -454,6 +478,7 @@ ui_start(
                 actualizarUI();
                 return;
             }
+            omitirConfirmLote = true;
             if (btnLote) btnLote.click();
         });
     });
@@ -461,30 +486,28 @@ ui_start(
     var orden = { col: '', dir: 'asc' };
     var botonesOrden = Array.prototype.slice.call(document.querySelectorAll('.sort-btn'));
 
+    function valorFecha(fila) {
+        var raw = fila.dataset.fecha || '';
+        if (!raw) return 0;
+        var t = Date.parse(raw.replace(' ', 'T'));
+        return isNaN(t) ? 0 : t;
+    }
+
     function ordenar() {
         var dir = orden.dir === 'asc' ? 1 : -1;
         var visibles = filasVisibles().slice().sort(function (a, b) {
-            var va;
-            var vb = 0;
-
+            var cmp = 0;
             if (orden.col === 'fecha') {
-                va = parseFloat(a.dataset.fecha || '0') || 0;
-                vb = parseFloat(b.dataset.fecha || '0') || 0;
+                cmp = valorFecha(a) - valorFecha(b);
             } else if (orden.col === 'acciones') {
-                va = (a.dataset.publicada === '1' ? 1 : 0) - (b.dataset.publicada === '1' ? 1 : 0);
-                vb = 0;
-                if (va === 0) {
-                    va = (parseInt(a.dataset.id, 10) || 0) - (parseInt(b.dataset.id, 10) || 0);
-                }
+                cmp = (a.dataset.publicada === '1' ? 1 : 0) - (b.dataset.publicada === '1' ? 1 : 0);
             } else {
-                va = (a.dataset[orden.col] || '').localeCompare(b.dataset[orden.col] || '', 'es', { sensitivity: 'base', numeric: true });
-                vb = 0;
-                if (va === 0) {
-                    va = (parseInt(a.dataset.id, 10) || 0) - (parseInt(b.dataset.id, 10) || 0);
-                }
+                cmp = (a.dataset[orden.col] || '').localeCompare(b.dataset[orden.col] || '', 'es', { sensitivity: 'base', numeric: true });
             }
-
-            return va * dir - vb * dir;
+            if (cmp === 0) {
+                cmp = (parseInt(a.dataset.id, 10) || 0) - (parseInt(b.dataset.id, 10) || 0);
+            }
+            return cmp * dir;
         });
 
         visibles.forEach(function (fila) { tbody.appendChild(fila); });
@@ -492,7 +515,10 @@ ui_start(
 
         botonesOrden.forEach(function (b) {
             var activo = b.dataset.col === orden.col;
-            b.setAttribute('aria-sort', activo ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+            var th = b.closest('th');
+            if (th) {
+                th.setAttribute('aria-sort', activo ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+            }
             var flecha = b.querySelector('.sort-arrow');
             if (flecha) flecha.textContent = activo ? (orden.dir === 'asc' ? '↑' : '↓') : '';
         });
