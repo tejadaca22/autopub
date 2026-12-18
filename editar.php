@@ -366,6 +366,8 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                 editar_urls_ocupadas($pdo, $ofertaId),
                                 BlogPublisher::urlsEnFeed(5)
                             )));
+                            // Persistir la línea base para que un reintento posterior no tome entradas viejas
+                            BlogPublisher::guardarLineaBase($ofertaId, $urlsBloqueadas);
 
                             $resultado = $mailer->enviar(BLOGGER_EMAIL_SECRETO, $asunto, $html, $adjuntos);
 
@@ -395,6 +397,7 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
 
                                 if ($urlPublicada !== '') {
                                     BlogPublisher::inyectarUrlPiezas($pdo, $ofertaId, $urlPublicada);
+                                    BlogPublisher::borrarLineaBase($ofertaId);
                                 }
 
                                 $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
@@ -432,7 +435,10 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                 (string)$publicacion['titulo'],
                                 2,
                                 2,
-                                editar_urls_ocupadas($pdo, $ofertaId)
+                                array_values(array_unique(array_merge(
+                                    editar_urls_ocupadas($pdo, $ofertaId),
+                                    BlogPublisher::leerLineaBase($ofertaId)
+                                )))
                             );
                             if ($urlEncontrada === '') {
                                 $mensaje = 'La entrada todavía no aparece en el feed del blog. Esperá unos segundos y reintentá.';
@@ -447,6 +453,7 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                 $pdo->prepare("UPDATE publicaciones_blog SET url_publicado = ? WHERE id = ?")
                                     ->execute([$urlEncontrada, $publicacion['id']]);
                                 BlogPublisher::inyectarUrlPiezas($pdo, $ofertaId, $urlEncontrada);
+                                BlogPublisher::borrarLineaBase($ofertaId);
                                 $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
                                     ->execute(['publicar_exito', "Oferta #$ofertaId URL obtenida tras reintento: $urlEncontrada"]);
                                 $pdo->commit();

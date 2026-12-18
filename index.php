@@ -47,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'elimi
             foreach (['facebook', 'instagram', 'linkedin'] as $red) {
                 @unlink(SOCIAL_DIR . '/' . $red . '/' . $eliminarId . '_' . $red . '.jpg');
             }
+            @unlink(TEMP_DIR . '/feed_baseline_' . $eliminarId . '.json');
 
             header('Location: index.php?msg=eliminada');
             exit;

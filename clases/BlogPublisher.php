@@ -172,6 +172,56 @@ class BlogPublisher
     }
 
     /**
+     * Guarda la línea base del feed (URLs previas al envío) para que los reintentos
+     * de obtención de URL no tomen entradas viejas con el mismo título.
+     *
+     * @param array<string> $urls
+     */
+    public static function guardarLineaBase(int $ofertaId, array $urls): void
+    {
+        if (!is_dir(TEMP_DIR)) {
+            @mkdir(TEMP_DIR, 0755, true);
+        }
+        @file_put_contents(
+            self::rutaLineaBase($ofertaId),
+            json_encode(array_values(array_unique($urls)), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+        );
+    }
+
+    /**
+     * @return array<string>
+     */
+    public static function leerLineaBase(int $ofertaId): array
+    {
+        $ruta = self::rutaLineaBase($ofertaId);
+        if (!is_file($ruta)) {
+            return [];
+        }
+        $contenido = @file_get_contents($ruta);
+        if (!is_string($contenido) || $contenido === '') {
+            return [];
+        }
+        $datos = json_decode($contenido, true);
+        if (!is_array($datos)) {
+            return [];
+        }
+        return array_values(array_filter(
+            array_map(static fn($v): string => is_string($v) ? $v : '', $datos),
+            static fn(string $v): bool => $v !== ''
+        ));
+    }
+
+    public static function borrarLineaBase(int $ofertaId): void
+    {
+        @unlink(self::rutaLineaBase($ofertaId));
+    }
+
+    private static function rutaLineaBase(int $ofertaId): string
+    {
+        return TEMP_DIR . '/feed_baseline_' . $ofertaId . '.json';
+    }
+
+    /**
      * Reemplaza el placeholder del enlace en las copias de redes por la URL real,
      * sin modificar el estado de publicación de cada pieza.
      */
