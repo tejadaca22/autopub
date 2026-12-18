@@ -158,6 +158,9 @@ PROMPT;
      */
     public function redactarContenido(array $oferta, string $urlBlog = '', string $model = OPENROUTER_MODEL_TEXT): array
     {
+        $empresa = $oferta['empresa'] ?? '';
+        $fuente  = $oferta['fuente'] ?? '';
+
         $prompt = <<<PROMPT
 Sos un redactor SEO especializado en ofertas laborales para blogs.
 Con los siguientes datos de una oferta laboral, redactá DOS piezas:
@@ -206,7 +209,7 @@ Reglas redes:
 
 ===========================================
 DATOS DE LA OFERTA (usar solo esto, no inventar):
-- Empresa: {$oferta['empresa'] ?? ''}
+- Empresa: {$empresa}
 - Puesto: {$oferta['titulo_puesto']}
 - Localidad: {$oferta['localidad']}
 - Descripción: {$oferta['descripcion']}
@@ -214,7 +217,7 @@ DATOS DE LA OFERTA (usar solo esto, no inventar):
 - Requisitos: {$oferta['requisitos']}
 - Info extra: {$oferta['info_extra']}
 - Cómo postularse: {$oferta['como_postularse']}
-- Fuente: {$oferta['fuente'] ?? ''}
+- Fuente: {$fuente}
 
 ===========================================
 RESPUESTA: EXCLUSIVAMENTE JSON VÁLIDO con claves:
