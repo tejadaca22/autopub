@@ -402,7 +402,7 @@ ui_start(
         if (cb) cb.addEventListener('change', actualizarUI);
 
         fila.addEventListener('click', function (ev) {
-            if (ev.target.closest('a, button, form, input, textarea, select, [data-no-row]')) return;
+            if (ev.target.closest('a, button, input, textarea, select, label, [data-no-row]')) return;
             window.location.href = fila.dataset.href;
         });
     });
