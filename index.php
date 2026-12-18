@@ -7,6 +7,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/Ui.php';
 
 $mensaje = '';
 $tipoMensaje = '';
@@ -54,131 +55,101 @@ try {
 } catch (PDOException $e) {
     // Ignorar si falla las estadísticas
 }
+$total = array_sum($estadisticas);
+$pendientes = (int)($estadisticas['pendiente_ia'] ?? 0);
+$listas = (int)(($estadisticas['extraido'] ?? 0) + ($estadisticas['revisado'] ?? 0));
+$publicadas = (int)($estadisticas['publicado'] ?? 0);
+$pct = static fn(int $n): int => $total > 0 ? (int)round($n / $total * 100) : 0;
+
+$acciones = '<a href="subir.php" class="btn btn-primary"><span aria-hidden="true">+</span> Nueva oferta</a>';
+ui_start(
+    'Autopub · Panel de ofertas',
+    'index',
+    'Autopub // Panel',
+    'Centro de control',
+    'Ofertas laborales del <strong>Blog CTA 2022</strong>. Extraé, revisá, generá y publicá desde un solo lugar.',
+    $acciones
+);
 ?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Autopub - Panel de ofertas laborales</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f5f7fa; color: #1f2937; line-height: 1.6; padding: 20px; }
-        .max-w { max-width: 1000px; margin: 0 auto; }
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
-        h1 { font-size: 1.5rem; color: #111827; }
-        .card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); margin-bottom: 24px; }
-        .btn { padding: 10px 20px; border-radius: 8px; border: none; font-weight: 600; font-size: 0.95rem; cursor: pointer; text-decoration: none; display: inline-block; }
-        .btn.primary { background: #2563eb; color: #fff; }
-        .btn.primary:hover { background: #1d4ed8; }
-        .btn.secondary { background: #6b7280; color: #fff; }
-        .btn.secondary:hover { background: #4b5563; }
-        .btn.success { background: #059669; color: #fff; }
-        .btn.success:hover { background: #047857; }
-        .alerta { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 0.95rem; }
-        .alerta.exito { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-        .alerta.error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
-        table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-        th { text-align: left; padding: 12px; border-bottom: 2px solid #e5e7eb; color: #374151; }
-        td { padding: 12px; border-bottom: 1px solid #f3f4f6; }
-        tr:hover { background: #f9fafb; }
-        .badge { display: inline-block; font-size: 0.75rem; padding: 3px 8px; border-radius: 4px; font-weight: 600; }
-        .badge.pendiente_ia { background: #fef3c7; color: #92400e; }
-        .badge.extraido { background: #dbeafe; color: #1e40af; }
-        .badge.revisado { background: #d1fae5; color: #065f46; }
-        .badge.generado { background: #e0e7ff; color: #1d4ed8; }
-        .badge.publicado { background: #dcfce7; color: #166534; }
-        .badge.error { background: #fee2e2; color: #991b1b; }
-        .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-        .stat { background: #fff; padding: 16px 20px; border-radius: 10px; box-shadow: 0 2px 4px -1px rgba(0,0,0,0.04); flex: 1; min-width: 120px; }
-        .stat .valor { font-size: 1.75rem; font-weight: 700; color: #111827; }
-        .stat .label { font-size: 0.85rem; color: #6b7280; margin-top: 4px; }
-        .vacío { color: #6b7280; font-style: italic; padding: 20px 0; text-align: center; }
-        .acciones { white-space: nowrap; }
-        .acciones a { margin-right: 8px; font-size: 0.85rem; }
-        a { color: #2563eb; text-decoration: none; }
-        a:hover { text-decoration: underline; }
-    </style>
-</head>
-<body>
-<div class="max-w">
-    <header>
-        <div>
-            <h1>Autopub</h1>
-            <p style="color:#6b7280; font-size:0.95rem;">Panel de ofertas laborales - Blog CTA 2022</p>
-        </div>
-        <a href="subir.php" class="btn primary">+ Subir nueva oferta</a>
-    </header>
 
-    <?php if ($mensaje): ?>
-        <div class="alerta <?= $tipoMensaje ?>"><?= htmlspecialchars($mensaje) ?></div>
-    <?php endif; ?>
+<?php if ($mensaje): ?>
+    <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>"><?= h($mensaje) ?></div>
+<?php endif; ?>
 
-    <div class="card">
-        <h2 style="margin-bottom: 12px;">Estadísticas</h2>
-        <div class="stats">
-            <div class="stat">
-                <div class="valor"><?= array_sum($estadisticas) ?? 0 ?></div>
-                <div class="label">Total ofertas</div>
-            </div>
-            <div class="stat">
-                <div class="valor"><?= $estadisticas['pendiente_ia'] ?? 0 ?></div>
-                <div class="label">Pendiente IA</div>
-            </div>
-            <div class="stat">
-                <div class="valor"><?= ($estadisticas['extraido'] ?? 0) + ($estadisticas['revisado'] ?? 0) ?></div>
-                <div class="label">Extraídas / Revisadas</div>
-            </div>
-            <div class="stat">
-                <div class="valor"><?= $estadisticas['publicado'] ?? 0 ?></div>
-                <div class="label">Publicadas</div>
-            </div>
-        </div>
+<section class="stat-grid" aria-label="Estadísticas">
+    <article class="stat" style="--d:.05s">
+        <div class="stat-k"><span>01 // Total</span><span>Ofertas</span></div>
+        <div class="stat-v accent"><?= $total ?></div>
+        <div class="stat-bar"><i style="--w:100%"></i></div>
+    </article>
+    <article class="stat" style="--d:.11s">
+        <div class="stat-k"><span>02 // Cola</span><span>Pendiente IA</span></div>
+        <div class="stat-v amber"><?= $pendientes ?></div>
+        <div class="stat-bar"><i style="--w:<?= $pct($pendientes) ?>%; --bar:linear-gradient(90deg,#ffb454,#ffd08a)"></i></div>
+    </article>
+    <article class="stat" style="--d:.17s">
+        <div class="stat-k"><span>03 // Revisión</span><span>Extraídas / Revisadas</span></div>
+        <div class="stat-v cyan"><?= $listas ?></div>
+        <div class="stat-bar"><i style="--w:<?= $pct($listas) ?>%; --bar:linear-gradient(90deg,#7de3ff,#a5ecff)"></i></div>
+    </article>
+    <article class="stat" style="--d:.23s">
+        <div class="stat-k"><span>04 // En vivo</span><span>Publicadas</span></div>
+        <div class="stat-v green"><?= $publicadas ?></div>
+        <div class="stat-bar"><i style="--w:<?= $pct($publicadas) ?>%; --bar:linear-gradient(90deg,#6ff2b4,#b7ffd8)"></i></div>
+    </article>
+</section>
+
+<section class="panel" style="--d:.3s">
+    <div class="panel-head">
+        <h2 class="panel-title">Ofertas registradas</h2>
+        <span class="panel-meta"><?= count($rows) ?> en registro</span>
     </div>
 
-    <div class="card">
-        <h2 style="margin-bottom: 16px;">Listado de ofertas</h2>
-        <?php if ($rows): ?>
-            <table>
+    <?php if ($rows): ?>
+        <div class="table-wrap">
+            <table class="table">
                 <thead>
                     <tr>
-                        <th style="width:60px;">ID</th>
+                        <th style="width:76px;">ID</th>
                         <th>Puesto</th>
-                        <th style="width:160px;">Localidad</th>
-                        <th style="width:140px;">Estado</th>
-                        <th style="width:160px;">Fecha</th>
-                        <th style="width:220px;">Acciones</th>
+                        <th style="width:170px;">Localidad</th>
+                        <th style="width:170px;">Estado</th>
+                        <th style="width:170px;">Registrada</th>
+                        <th class="ta-r" style="width:240px;">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($rows as $r): ?>
                         <tr>
-                            <td><?= htmlspecialchars($r['id']) ?></td>
-                            <td><?= htmlspecialchars($r['titulo_puesto']) ?></td>
-                            <td><?= htmlspecialchars($r['localidad']) ?></td>
+                            <td><span class="id-chip">#<?= h($r['id']) ?></span></td>
+                            <td><div class="cell-title"><?= h($r['titulo_puesto']) ?></div></td>
+                            <td class="cell-sub"><?= h($r['localidad']) ?></td>
+                            <td><?= ui_badge((string)$r['estado']) ?></td>
+                            <td class="cell-mono"><?= h($r['fecha_creacion']) ?></td>
                             <td>
-                                <span class="badge <?= htmlspecialchars($r['estado']) ?>">
-                                    <?= htmlspecialchars(ucfirst(str_replace('_', ' ', $r['estado']))) ?>
-                                </span>
-                            </td>
-                            <td style="color:#6b7280; font-size:0.9rem;"><?= htmlspecialchars($r['fecha_creacion']) ?></td>
-                            <td class="acciones">
-                                <a href="editar.php?oferta_id=<?= $r['id'] ?>" class="btn secondary" style="padding:6px 12px; font-size:0.85rem;">Editar</a>
-                                <?php if ($r['estado'] === 'revisado' || $r['estado'] === 'generado'): ?>
-                                    <a href="generar.php?oferta_id=<?= $r['id'] ?>" class="btn success" style="padding:6px 12px; font-size:0.85rem;">Generar</a>
-                                <?php endif; ?>
-                                <?php if ($r['url_blog']): ?>
-                                    <a href="<?= htmlspecialchars($r['url_blog']) ?>" target="_blank" class="btn secondary" style="padding:6px 12px; font-size:0.85rem;">Ver blog</a>
-                                <?php endif; ?>
+                                <div class="row-actions">
+                                    <a href="editar.php?oferta_id=<?= h($r['id']) ?>" class="btn btn-sm">Editar</a>
+                                    <?php if ($r['estado'] === 'revisado' || $r['estado'] === 'generado'): ?>
+                                        <a href="generar.php?oferta_id=<?= h($r['id']) ?>" class="btn btn-sm btn-success">Generar</a>
+                                    <?php endif; ?>
+                                    <?php if ($r['url_blog']): ?>
+                                        <a href="<?= h($r['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-sm">Ver blog ↗</a>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
             </table>
-        <?php else: ?>
-            <p class="vacío">Aún no hay ofertas registradas. Subí tu primera foto para comenzar.</p>
-        <?php endif; ?>
-    </div>
-</div>
-</body>
-</html>
+        </div>
+    <?php else: ?>
+        <div class="empty">
+            <strong>Sin ofertas todavía</strong>
+            Subí la foto de un flyer o aviso laboral para que la IA extraiga los datos.
+            <div class="empty-action">
+                <a href="subir.php" class="btn btn-primary">Subir primera oferta</a>
+            </div>
+        </div>
+    <?php endif; ?>
+</section>
+<?php ui_end(); ?>

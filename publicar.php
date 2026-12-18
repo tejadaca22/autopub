@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/clases/Mailer.php';
+require_once __DIR__ . '/clases/Ui.php';
 
 $mensaje = '';
 $tipoMensaje = '';
@@ -174,96 +175,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $oferta && $publicacion) {
         }
     }
 }
+$accionesHeader = '<a href="index.php" class="btn">← Volver al listado</a>';
+ui_start(
+    'Autopub · Publicar oferta #' . $ofertaId,
+    'index',
+    'Autopub // Distribución',
+    'Publicar en Blogger',
+    'Oferta <strong>#' . h($ofertaId) . '</strong> · ' . h($oferta['titulo_puesto'] ?? ''),
+    $accionesHeader
+);
 ?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Autopub - Publicar oferta #<?= htmlspecialchars($ofertaId) ?></title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f5f7fa; color: #1f2937; line-height: 1.6; padding: 20px; }
-        .max-w { max-width: 800px; margin: 0 auto; }
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
-        h1 { font-size: 1.5rem; color: #111827; }
-        .card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); margin-bottom: 24px; }
-        .btn { padding: 10px 20px; border-radius: 8px; border: none; font-weight: 600; font-size: 0.95rem; cursor: pointer; text-decoration: none; display: inline-block; margin-right: 8px; margin-bottom: 8px; }
-        .btn.primary { background: #2563eb; color: #fff; }
-        .btn.primary:hover { background: #1d4ed8; }
-        .btn.secondary { background: #6b7280; color: #fff; }
-        .btn.secondary:hover { background: #4b5563; }
-        .btn.success { background: #059669; color: #fff; }
-        .btn.success:hover { background: #047857; }
-        .alerta { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 0.95rem; }
-        .alerta.exito { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-        .alerta.error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
-        .campo { margin-bottom: 16px; }
-        label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; color: #374151; }
-        input[type="text"], textarea { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.95rem; }
-        textarea { min-height: 120px; resize: vertical; font-family: inherit; }
-        .small { font-size: 0.85rem; color: #6b7280; }
-        .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; background: #e0e7ff; color: #1d4ed8; margin-left: 6px; }
-        a { color: #2563eb; text-decoration: none; }
-        a:hover { text-decoration: underline; }
-    </style>
-</head>
-<body>
-<div class="max-w">
-    <header>
-        <div>
-            <h1>Publicar en Blogger</h1>
-            <p class="small">Oferta #<?= htmlspecialchars($ofertaId) ?> - <?= htmlspecialchars($oferta['titulo_puesto'] ?? '') ?></p>
-        </div>
-        <div>
-            <a href="index.php" class="btn secondary">Volver al listado</a>
-        </div>
-    </header>
 
-    <?php if ($mensaje): ?>
-        <div class="alerta <?= $tipoMensaje ?>"><?= htmlspecialchars($mensaje) ?></div>
-    <?php endif; ?>
+<?php if ($mensaje): ?>
+    <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>"><?= h($mensaje) ?></div>
+<?php endif; ?>
 
-    <?php if ($oferta && $publicacion): ?>
-    <div class="card">
-        <h2>Resumen de publicación</h2>
-        <div class="campo">
-            <label>Título del artículo</label>
-            <input type="text" value="<?= htmlspecialchars($publicacion['titulo']) ?>" readonly>
+<?php if ($oferta && $publicacion): ?>
+    <section class="panel" style="--d:.05s">
+        <div class="panel-head">
+            <h2 class="panel-title">Resumen de publicación</h2>
+            <span class="panel-meta">SMTP → Blogger</span>
         </div>
-        <div class="campo">
-            <label>Destinatario (Blogger)</label>
-            <input type="text" value="<?= htmlspecialchars(BLOGGER_EMAIL_SECRETO) ?>" readonly>
-            <p class="small">Se envía por SMTP a la dirección secreta de Blogger configurada en .env</p>
-        </div>
-        <div class="campo">
-            <label>Portada adjunta</label>
-            <span><?= file_exists(COVERS_DIR . '/' . $ofertaId . '_portada.jpg') ? 'Sí (portada.jpg)' : 'No encontrada' ?></span>
-        </div>
-    </div>
+        <dl class="kv">
+            <div class="kv-row">
+                <dt>Título del artículo</dt>
+                <dd><?= h($publicacion['titulo']) ?></dd>
+            </div>
+            <div class="kv-row">
+                <dt>Destinatario</dt>
+                <dd class="mono"><?= h(BLOGGER_EMAIL_SECRETO) ?></dd>
+            </div>
+            <div class="kv-row">
+                <dt>Portada adjunta</dt>
+                <dd>
+                    <?php if (file_exists(COVERS_DIR . '/' . $ofertaId . '_portada.jpg')): ?>
+                        <?= ui_badge('publicado', 'portada.jpg lista') ?>
+                    <?php else: ?>
+                        <?= ui_badge('error', 'no encontrada') ?>
+                    <?php endif; ?>
+                </dd>
+            </div>
+        </dl>
+        <p class="hint">Se envía por SMTP a la dirección secreta de Blogger configurada en el .env.</p>
+    </section>
 
-    <div class="card">
-        <h2>Vista rápida del contenido</h2>
-        <div style="border:1px solid #e5e7eb; border-radius:6px; padding:16px; background:#fafafa; max-height:300px; overflow-y:auto; font-size:0.9rem;">
-            <?= $publicacion['contenido_html'] ?>
+    <section class="panel" style="--d:.11s">
+        <div class="panel-head">
+            <h2 class="panel-title">Vista rápida del contenido</h2>
+            <span class="panel-meta">HTML</span>
         </div>
-    </div>
+        <div class="prose"><?= $publicacion['contenido_html'] ?></div>
+    </section>
 
     <?php if (empty($oferta['url_blog'])): ?>
-        <form method="POST" onsubmit="return confirm('¿Confirmás publicar este artículo en Blogger? Se enviará por correo electrónico.')">
-            <input type="hidden" name="oferta_id" value="<?= htmlspecialchars($ofertaId) ?>">
-            <button type="submit" class="btn success">Publicar en Blogger ahora</button>
-        </form>
+        <section class="action-panel" style="--d:.17s">
+            <div>
+                <h2>Confirmar publicación</h2>
+                <p>Se enviará el artículo a Blogger por correo electrónico. Después se obtiene la URL pública desde el feed del blog.</p>
+            </div>
+            <form method="POST" onsubmit="return confirm('¿Confirmás publicar este artículo en Blogger? Se enviará por correo electrónico.')">
+                <input type="hidden" name="oferta_id" value="<?= h($ofertaId) ?>">
+                <button type="submit" class="btn btn-primary btn-lg">Publicar en Blogger ahora <span aria-hidden="true">→</span></button>
+            </form>
+        </section>
     <?php else: ?>
-        <div class="alerta exito">
-            <strong>¡Publicado!</strong><br>
-            URL: <a href="<?= htmlspecialchars($oferta['url_blog']) ?>" target="_blank"><?= htmlspecialchars($oferta['url_blog']) ?></a>
+        <div class="alert success">
+            <div>
+                <strong>¡Publicado!</strong><br>
+                URL: <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener"><?= h($oferta['url_blog']) ?></a>
+            </div>
         </div>
-        <div style="margin-top: 16px;">
-            <a href="descargar.php?oferta_id=<?= $ofertaId ?>" class="btn primary">Descargar paquete (ZIP + CSV)</a>
+        <div class="form-actions">
+            <a href="descargar.php?oferta_id=<?= h($ofertaId) ?>" class="btn btn-primary">Descargar paquete (ZIP + CSV)</a>
+            <a href="vista-previa.php?oferta_id=<?= h($ofertaId) ?>" class="btn">Ver vista previa</a>
         </div>
     <?php endif; ?>
-    <?php endif; ?>
-</div>
-</body>
-</html>
+<?php endif; ?>
+<?php ui_end(); ?>

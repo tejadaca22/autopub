@@ -49,7 +49,20 @@ foreach ($envCandidatos as $envPath) {
 
 // --- Constantes de ruta ---
 define('APP_ROOT', __DIR__);
-define('APP_URL', rtrim($_ENV['BLOG_URL'] ?? '', '/') . '/');
+// URL pública de ESTE sistema (no del blog). Prioridad: HOSTING_URL del .env; si falta, se detecta del request.
+$hostingUrl = trim((string)($_ENV['HOSTING_URL'] ?? ''));
+if ($hostingUrl === '' && !empty($_SERVER['HTTP_HOST'])) {
+    $esHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+        || (($_SERVER['SERVER_PORT'] ?? '') === '443');
+    $hostingUrl = ($esHttps ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'];
+}
+define('APP_URL', rtrim($hostingUrl, '/') . '/');
+
+// --- Blog ---
+define('BLOG_URL', rtrim((string)($_ENV['BLOG_URL'] ?? 'https://cta2022.blogspot.com/'), '/') . '/');
+define('BLOG_FEED_URL', $_ENV['BLOG_FEED_URL'] ?? 'https://cta2022.blogspot.com/feeds/posts/default');
+
 define('UPLOADS_DIR', APP_ROOT . '/uploads/originals');
 define('GENERADO_DIR', APP_ROOT . '/generado');
 define('COVERS_DIR', GENERADO_DIR . '/covers');
@@ -79,7 +92,6 @@ define('SMTP_USER', $_ENV['SMTP_USER'] ?? '');
 define('SMTP_PASS', $_ENV['SMTP_PASS'] ?? '');
 define('SMTP_SECURE', $_ENV['SMTP_SECURE'] ?? 'ssl');
 define('BLOGGER_EMAIL_SECRETO', $_ENV['BLOGGER_EMAIL_SECRETO'] ?? '');
-define('BLOG_FEED_URL', $_ENV['BLOG_FEED_URL'] ?? '');
 
 // --- Webhook opcional (Make / n8n) ---
 define('WEBHOOK_URL', $_ENV['WEBHOOK_URL'] ?? '');

@@ -78,20 +78,23 @@ if ($publicacion && !empty($publicacion['contenido_html'])) {
 $csvContenido = "plataforma,texto_copia,url_imagen,estado\n";
 foreach ($piezas as $pieza) {
     $plataforma = $pieza['plataforma'];
-    $texto = '"' . str_replace('"', '""', $pieza['texto_copia']) . '"';
+    $texto = '"' . str_replace('"', '""', (string)$pieza['texto_copia']) . '"';
     $estado = $pieza['estado'];
-    $csvContenido .= "$plataforma,$texto,$estado\n";
+    $rutaImgPieza = SOCIAL_DIR . '/' . $plataforma . '/' . $pieza['archivo_imagen'];
+    $urlImagen = file_exists($rutaImgPieza) ? str_replace(APP_ROOT, APP_URL, $rutaImgPieza) : '';
+    $csvContenido .= "$plataforma,$texto,\"$urlImagen\",$estado\n";
 }
 $zip->addFromString('copias_redes.csv', $csvContenido);
 
 // 4. Crear README del paquete
+$urlBlogTexto = !empty($oferta['url_blog']) ? $oferta['url_blog'] : 'No publicado todavía';
 $readme = <<<README
 AUTOPUB - Paquete de oferta laboral #$ofertaId
 ==============================================
 Puesto: {$oferta['titulo_puesto']}
 Localidad: {$oferta['localidad']}
 Estado: {$oferta['estado']}
-URL Blog: {$oferta['url_blog'] ?? 'No publicado todavía'}
+URL Blog: $urlBlogTexto
 
 Contenido del ZIP:
 - imagenes/portada.jpg      -> Portada para el artículo del blog

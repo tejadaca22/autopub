@@ -8,7 +8,10 @@
     RewriteEngine On
 
     # Bloquear acceso directo a clases, configuración y logs
-    RewriteRule ^(clases|gitignore|logs|temp|uploads/originals|generado)/ - [F,L]
+    RewriteRule ^(clases|gitignore|logs|temp)/ - [F,L]
+
+    # En uploads y generado solo se sirven archivos estáticos (imágenes): bloquear scripts
+    RewriteRule ^(uploads|generado)/.*\.(php\d?|phtml|phar|pl|py|cgi|sh)$ - [F,L]
 
     # Bloquear archivos de configuración y entorno
     RewriteRule ^(\.env|config\.php|config\.example\.php|database\.sql) - [F,L]
