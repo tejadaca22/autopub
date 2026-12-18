@@ -45,12 +45,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
 
     $datos = [
         'titulo_puesto'  => trim($_POST['titulo_puesto']  ?? ''),
+        'empresa'        => trim($_POST['empresa']        ?? ''),
         'localidad'      => trim($_POST['localidad']      ?? ''),
         'descripcion'    => trim($_POST['descripcion']    ?? ''),
         'tareas'         => trim($_POST['tareas']         ?? ''),
         'requisitos'     => trim($_POST['requisitos']     ?? ''),
         'info_extra'     => trim($_POST['info_extra']     ?? ''),
         'como_postularse'=> trim($_POST['como_postularse']?? ''),
+        'fuente'         => trim($_POST['fuente']         ?? ''),
     ];
 
     // Validar campos obligatorios
@@ -62,14 +64,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
             $pdo = db();
             $stmt = $pdo->prepare("
                 UPDATE ofertas_laborales
-                SET titulo_puesto = ?, localidad = ?, descripcion = ?, tareas = ?,
-                    requisitos = ?, info_extra = ?, como_postularse = ?, estado = 'revisado'
+                SET titulo_puesto = ?, empresa = ?, localidad = ?, descripcion = ?, tareas = ?,
+                    requisitos = ?, info_extra = ?, como_postularse = ?, fuente = ?, estado = 'revisado'
                 WHERE id = ?
             ");
             $stmt->execute([
-                $datos['titulo_puesto'], $datos['localidad'], $datos['descripcion'],
+                $datos['titulo_puesto'], $datos['empresa'], $datos['localidad'], $datos['descripcion'],
                 $datos['tareas'], $datos['requisitos'], $datos['info_extra'],
-                $datos['como_postularse'], $ofertaId
+                $datos['como_postularse'], $datos['fuente'], $ofertaId
             ]);
 
             // Log
@@ -138,8 +140,18 @@ ui_start(
                     <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
                 </div>
                 <div class="field">
+                    <label class="label" for="empresa">Empresa</label>
+                    <input class="input" type="text" id="empresa" name="empresa" value="<?= h($oferta['empresa'] ?? '') ?>">
+                </div>
+            </div>
+            <div class="grid-2">
+                <div class="field">
                     <label class="label" for="localidad">Localidad <span class="req">Obligatorio</span></label>
                     <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
+                </div>
+                <div class="field">
+                    <label class="label" for="fuente">Fuente (URL)</label>
+                    <input class="input" type="url" id="fuente" name="fuente" value="<?= h($oferta['fuente'] ?? '') ?>">
                 </div>
             </div>
 

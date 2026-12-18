@@ -52,16 +52,18 @@ NO inventes datos. Si algún campo no está visible, dejalo en string vacío "".
 Respondé EXCLUSIVAMENTE un objeto JSON válido (sin markdown, sin texto antes ni después) con estas claves:
 {
   "titulo_puesto": "puesto o cargo que se busca",
+  "empresa": "nombre de la empresa que publica la oferta",
   "localidad": "ciudad, barrio o zona donde se trabaja",
-  "descripcion": "descripción breve del empleo o empresa",
-  "tareas": "principales tareas o funciones del puesto",
-  "requisitos": "requisitos excluyentes o deseables",
-  "info_extra": "cualquier otro dato visible (horario, sueldo, experiencia, beneficios, etc.)",
-  "como_postularse": "cómo se debe postularse (email, teléfono, web, presencial, etc.)"
+  "descripcion": "descripción breve del empleo o empresa (quién busca, contexto)",
+  "tareas": "principales tareas o funciones del puesto, una por línea con viñetas",
+  "requisitos": "requisitos excluyentes o deseables, uno por línea con viñetas",
+  "info_extra": "cualquier otro dato visible (horario, sueldo, experiencia, beneficios, tipo de contrato, etc.)",
+  "como_postularse": "cómo se debe postularse (email, teléfono, web, link, presencial, etc.)",
+  "fuente": "URL de origen si es visible (LinkedIn, zona de trabajo, portal, etc.)"
 }
 
 Ejemplo de salida esperada:
-{"titulo_puesto":"Vendedor","localidad":"Capital Federal","descripcion":"Empresa de retail busca vendedor","tareas":"Atención al cliente, reposición, caja","requisitos":"Secundario completo, experiencia en retail","info_extra":"Turnos rotativos, sueldo a convenir","como_postularse":"Enviar CV a rrhh@empresa.com"}
+{"titulo_puesto":"Auxiliar de Producción","empresa":"Sofía","localidad":"General Güemes, Salta","descripcion":"Sofía se encuentra en la búsqueda de un Auxiliar de Producción para sumarse a su equipo en la planta de General Güemes. La posición está orientada a estudiantes avanzados o profesionales que brinden soporte en la coordinación operativa, el control de calidad, la seguridad laboral y el seguimiento documental del área.","tareas":"• Asistir al Gestor de Fábrica en la coordinación y seguimiento de las actividades de producción.\n• Verificar el cumplimiento de las normas de BPM.\n• Controlar el uso de EPP y promover las normas de prevención de riesgos laborales.\n• Reportar necesidades de mantenimiento detectadas en los procesos productivos.\n• Controlar la documentación del área.","requisitos":"• Estudiante avanzado o graduado en Ingeniería Industrial, en Alimentos, Agronómica o carreras afines.\n• Manejo intermedio o avanzado de Excel y dominio de herramientas informáticas.\n• Disponibilidad para trabajar de forma presencial en General Güemes.","info_extra":"","como_postularse":"Enviá tu CV a avicolasofia21@gmail.com con el asunto: Aux. Producción","fuente":"https://www.linkedin.com/feed/"}
 PROMPT;
 
         $payload = [
@@ -133,12 +135,14 @@ PROMPT;
         // Normalizar claves esperadas
         $normalizado = [
             'titulo_puesto'  => $data['titulo_puesto']  ?? '',
+            'empresa'        => $data['empresa']        ?? '',
             'localidad'      => $data['localidad']      ?? '',
             'descripcion'    => $data['descripcion']    ?? '',
             'tareas'         => $data['tareas']         ?? '',
             'requisitos'     => $data['requisitos']     ?? '',
             'info_extra'     => $data['info_extra']     ?? '',
             'como_postularse'=> $data['como_postularse'] ?? '',
+            'fuente'         => $data['fuente']         ?? '',
         ];
 
         return ['success' => true, 'data' => $normalizado, 'error' => null];
@@ -156,16 +160,53 @@ PROMPT;
     {
         $prompt = <<<PROMPT
 Sos un redactor SEO especializado en ofertas laborales para blogs.
-Con los siguientes datos de una oferta laboral, redactá:
+Con los siguientes datos de una oferta laboral, redactá DOS piezas:
 
-1) TÍTULO SEO para el blog (máx. 60 caracteres, incluir puesto y localidad)
-2) RESUMEN SEO (máx. 160 caracteres, para meta descripción)
-3) ETIQUETAS (5-8 etiquetas separadas por comas)
-4) CONTENIDO HTML del artículo (usar <h1>, <h2>, <p>, <ul>, <li>; no usar <script>, <iframe> ni formularios)
-5) COPIA PARA REDES SOCIALES: resumen atractivo del puesto + localidad + el enlace al blog escribiendo EXACTAMENTE $urlBlog (en texto plano, sin agregar corchetes ni formato markdown)
-   IMPORTANTE: la copia para redes NO debe incluir cómo postularse ni datos de contacto. El objetivo es que la persona entre al blog para ver eso.
+===========================================
+PIEZA 1 — ARTÍCULO PARA BLOG (HTML)
+===========================================
+Estructura OBLIGATORIA con estas secciones en orden:
+1. <h1>Título del post</h1> — Formato: "{Empresa} busca {Puesto} en {Localidad}: conocé cómo postularte aquí"
+2. <h2>Descripción</h2> + párrafo(s) narrativos sobre la empresa y el rol
+3. <h2>Puesto vacante</h2> + <p>Nombre exacto del puesto</p>
+4. <h2>Localidad</h2> + <p>Ciudad, provincia</p>
+5. <h2>Principales funciones</h2> + <ul><li>Cada función en su li (sin viñetas extra, solo el texto)</li></ul>
+6. <h2>Requisitos</h2> + <ul><li>Cada requisito en su li</li></ul>
+7. <h2>Cómo postularte</h2> + <p>Instrucciones exactas (email, link, etc.)</p>
+8. <h2>Fuente</h2> + <p><a href="URL" target="_blank" rel="noopener">URL</a></p>
 
-Datos de la oferta (solo usar lo que está aquí, no inventar):
+Reglas:
+- Usar SOLO etiquetas HTML permitidas: h1, h2, p, ul, li, a, strong, em
+- NO usar style, class, div, span, script, iframe, form
+- El título <h1> debe incluir empresa, puesto y localidad
+- Las funciones y requisitos: cada ítem en su <li> SIN viñetas previas (•, -, *)
+- En "Fuente": si hay URL, poner enlace; si no, texto "No especificada"
+
+===========================================
+PIEZA 2 — COPIA PARA REDES SOCIALES (texto plano)
+===========================================
+Formato EXACTO:
+🚨 ¡OPORTUNIDAD LABORAL EN {LOCALIDAD EN MAYÚSCULAS}! 📍
+
+{Empresa} busca un {Puesto} para sumarse a su equipo en {localidad}. {Descripción breve atractiva 1-2 líneas}. ¡Esta propuesta es para vos! Conocé cómo postularte ingresando al siguiente enlace 👇
+
+{URL_BLOG}
+
+#Hashtag1 #Hashtag2 #Hashtag3 #Hashtag4 #Hashtag5
+
+Reglas redes:
+- EMOCIÓN: emoji al inicio (🚨) y emoji de ubicación (📍)
+- Localidad en MAYÚSCULAS en el titular
+- Mencionar empresa + puesto + localidad en la primera frase
+- Resumen atractivo 1-2 líneas (NO listar funciones/requisitos completos)
+- CTA fijo: "Conocé cómo postularte ingresando al siguiente enlace 👇"
+- URL del blog: escribir EXACTAMENTE $urlBlog (placeholder que se reemplazará)
+- Hashtags: 5-7 etiquetas relevantes (empleo, localidad, rubro, etc.) SIN espacios, con #
+- NUNCA incluir email, teléfono, cómo postularse, ni datos de contacto
+
+===========================================
+DATOS DE LA OFERTA (usar solo esto, no inventar):
+- Empresa: {$oferta['empresa'] ?? ''}
 - Puesto: {$oferta['titulo_puesto']}
 - Localidad: {$oferta['localidad']}
 - Descripción: {$oferta['descripcion']}
@@ -173,8 +214,17 @@ Datos de la oferta (solo usar lo que está aquí, no inventar):
 - Requisitos: {$oferta['requisitos']}
 - Info extra: {$oferta['info_extra']}
 - Cómo postularse: {$oferta['como_postularse']}
+- Fuente: {$oferta['fuente'] ?? ''}
 
-Respondé EXCLUSIVAMENTE JSON válido con claves: titulo_seo, resumen_seo, etiquetas, contenido_html, copia_redes
+===========================================
+RESPUESTA: EXCLUSIVAMENTE JSON VÁLIDO con claves:
+{
+  "titulo_seo": "Título para SEO (máx 60 chars, para <title>)",
+  "resumen_seo": "Meta description (máx 160 chars)",
+  "etiquetas": "tag1, tag2, tag3, tag4, tag5, tag6",
+  "contenido_html": "HTML completo del artículo con las 8 secciones",
+  "copia_redes": "Texto plano exacto para redes sociales"
+}
 PROMPT;
 
         $payload = [

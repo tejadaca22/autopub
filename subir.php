@@ -49,17 +49,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['imagen'])) {
                         $pdo = db();
                         $stmt = $pdo->prepare("
                             INSERT INTO ofertas_laborales
-                            (titulo_puesto, localidad, descripcion, tareas, requisitos, info_extra, como_postularse, imagen_original, estado)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'extraido')
+                            (titulo_puesto, empresa, localidad, descripcion, tareas, requisitos, info_extra, como_postularse, fuente, imagen_original, estado)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extraido')
                         ");
                         $stmt->execute([
                             $resultado['data']['titulo_puesto'],
+                            $resultado['data']['empresa'],
                             $resultado['data']['localidad'],
                             $resultado['data']['descripcion'],
                             $resultado['data']['tareas'],
                             $resultado['data']['requisitos'],
                             $resultado['data']['info_extra'],
                             $resultado['data']['como_postularse'],
+                            $resultado['data']['fuente'],
                             $nombreArchivo,
                         ]);
                         $ofertaId = (int)$pdo->lastInsertId();
@@ -141,8 +143,18 @@ ui_start(
                 <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($ofertaExtraida['titulo_puesto']) ?>" required>
             </div>
             <div class="field">
+                <label class="label" for="empresa">Empresa</label>
+                <input class="input" type="text" id="empresa" name="empresa" value="<?= h($ofertaExtraida['empresa'] ?? '') ?>">
+            </div>
+        </div>
+        <div class="grid-2">
+            <div class="field">
                 <label class="label" for="localidad">Localidad <span class="req">Obligatorio</span></label>
                 <input class="input" type="text" id="localidad" name="localidad" value="<?= h($ofertaExtraida['localidad']) ?>" required>
+            </div>
+            <div class="field">
+                <label class="label" for="fuente">Fuente (URL)</label>
+                <input class="input" type="url" id="fuente" name="fuente" value="<?= h($ofertaExtraida['fuente'] ?? '') ?>">
             </div>
         </div>
 
