@@ -68,7 +68,7 @@ define('DB_PORT', (int)($_ENV['DB_PORT'] ?? 3306));
 
 // --- OpenRouter ---
 define('OPENROUTER_API_KEY', $_ENV['OPENROUTER_API_KEY'] ?? '');
-define('OPENROUTER_MODEL_VISION', $_ENV['OPENROUTER_MODEL_VISION'] ?? 'google/gemini-1.5-flash');
+define('OPENROUTER_MODEL_VISION', $_ENV['OPENROUTER_MODEL_VISION'] ?? 'google/gemini-3.5-flash-lite');
 define('OPENROUTER_MODEL_TEXT', $_ENV['OPENROUTER_MODEL_TEXT'] ?? 'openai/gpt-4o-mini');
 define('OPENROUTER_BASE_URL', $_ENV['OPENROUTER_BASE_URL'] ?? 'https://openrouter.ai/api/v1');
 
