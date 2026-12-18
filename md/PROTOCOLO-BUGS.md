@@ -2,13 +2,19 @@
 
 Objetivo: avanzar rápido sin hacer que el usuario ejecute pasos manuales que el agente puede hacer.
 
+**Alcance:** aplica a CUALQUIER bug del proyecto (PHP, HTML/CSS/JS, `.htaccess`, rutas, formularios, generación de imágenes, envíos, etc.), no solo a errores 500.
+
+## División de responsabilidades
+- **Agente:** todo lo que esté en archivos del repo → editar, commit, push a GitHub, probar la URL real en producción con el navegador (consola/red), diagnosticar con lint/revisión de código.
+- **Usuario:** solo aporta en **configuración de `.env`** del hosting y **gestión de la base de datos** (phpMyAdmin/consultas SQL). No se le pide editar PHP/HTML, `.htaccess` ni hacer debug.
+
 ## Regla de oro
 Cuando aparezca un error en producción (500, 403, 503, pantalla en blanco, etc.) **el agente**:
 1. Reproduce con el navegador y mira consola/red.
 2. Investiga y corrige el código localmente.
 3. Hace commit + push.
 4. Vuelve a probar la URL real con el navegador.
-5. Recién pide acción humana si requiere credenciales/panel del hosting que el agente no tiene (ej. SMTP, phpMyAdmin, hPanel).
+5. Solo pide asistencia al usuario si hace falta tocar `.env` o la base de datos.
 
 No pedirle al usuario que edite PHP/HTML a mano ni que “haga de debugger” si se puede resolver desde el repo.
 
@@ -66,6 +72,7 @@ Hostinger puede tardar unos segundos en reflejar el deploy. Si sigue viejo, prob
 | `#1060 columna duplicada` | La columna ya existe en BD | No repetir `ALTER`; verificar estructura y continuar |
 
 ## Límites del agente
-- NO puede editar archivos del hosting que no estén en el repo GitHub (ej. `/home/USUARIO/autopub-config/.env`).
-- NO puede entrar a phpMyAdmin ni hPanel sin credenciales.
-- Todo cambio de código debe ir por Git: editar local → commit → push → verificar URL real.
+- NO puede editar archivos del hosting que no estén en el repo GitHub (ej. `/home/USUARIO/autopub-config/.env`) → pedir al usuario.
+- NO puede entrar a phpMyAdmin ni hPanel sin credenciales → pedir al usuario solo para SQL/BD.
+- Todo cambio de código debe ir por Git: editar local → commit → push → verificar URL real con navegador.
+- Si el sospechoso es `.env` o la BD, el agente investiga el código, identifica exactamente qué variable/columna revisar y le pide al usuario solo eso (con el SQL o valor concreto).
