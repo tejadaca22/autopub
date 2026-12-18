@@ -1,0 +1,256 @@
+# Autopub - Publicación automática de ofertas laborales
+
+Sistema web para leer fotografías de ofertas laborales, generar artículos SEO para Blogger y preparar piezas para redes sociales (Facebook, Instagram, LinkedIn), diseñado para ejecutarse en **hosting compartido (Hostinger)** con PHP, MySQL y Cron Jobs.
+
+---
+
+## Características principales
+
+- **Lectura por IA**: Sube una foto/flyer → OpenRouter (modelo de visión) extrae: puesto, localidad, descripción, tareas, requisitos, info extra y forma de postularse.
+- **Revisión humana**: Edita los datos antes de generar el contenido.
+- **Artículo SEO para Blogger**: Título, resumen, etiquetas y contenido HTML listo para publicar.
+- **Copias para redes**: Resumen + localidad + enlace al blog, **SIN** datos de postulación ni contacto (para llevar tráfico al blog monetizado).
+- **Imágenes generadas con PHP GD**: Portada del blog + piezas para Facebook (1200×630), Instagram (1080×1080) y LinkedIn (1200×628).
+- **Publicación en Blogger por correo**: Usa la función nativa "Publicar por correo electrónico" (SMTP, sin OAuth).
+- **Entrega a automatizaciones**: Paquete ZIP descargable (imágenes + CSV) + webhook para Make/n8n.
+- **Cron Jobs**: Limpieza de temporales, reintentos de publicación fallida y mantenimiento de logs.
+
+---
+
+## Estructura del proyecto
+
+```
+/public_html/                # Raíz web (subir al hosting)
+├── index.php                # Panel principal: listado de ofertas y estados
+├── subir.php                # Subir foto → OpenRouter → guardar extraído
+├── editar.php               # Revisar y corregir datos extraídos por la IA
+├── generar.php              # Generar artículo SEO + copias sociales + imágenes
+├── vista-previa.php         # Revisar artículo y piezas antes de publicar
+├── publicar.php             # Publicar en Blogger (por email) y cerrar flujo
+├── descargar.php            # Descargar paquete ZIP por oferta (imágenes + CSV)
+├── webhook-make.php         # Endpoint opcional para Make / n8n / otros
+├── cron.php                 # Tareas programadas (llamar desde Hostinger Cron Jobs)
+├── config.php               # Carga de .env, constantes, conexión PDO (crear desde config.example.php)
+├── .htaccess                # Protección de carpetas sensibles
+├── clases/
+│   ├── OpenRouterClient.php # IA: visión (extraer) + texto (redactar SEO)
+│   ├── ImageComposer.php    # PHP GD: compone portada y piezas sociales
+│   └── Mailer.php           # SMTP directo para Blogger por correo
+├── assets/
+│   ├── css/, js/, img/
+│   └── templates/           # (Opcional) Fondos personalizados para imágenes
+├── uploads/
+│   └── originals/           # Fotos subidas por el usuario (protegido por .htaccess)
+├── generado/
+│   ├── covers/              # Portadas del blog (protegido)
+│   └── social/
+│       ├── facebook/        # Piezas Facebook (protegido)
+│       ├── instagram/       # Piezas Instagram (protegido)
+│       └── linkedin/        # Piezas LinkedIn (protegido)
+├── temp/                    # Archivos temporales ZIP (limpieza por cron)
+└── logs/                    # Logs de aplicación y cron (protegido)
+```
+
+---
+
+## Flujo de trabajo completo
+
+1. **Subir foto** (`subir.php`) → OpenRouter (modelo `google/gemini-1.5-flash`) extrae datos → se guarda en MySQL (`ofertas_laborales`, estado `extraido`).
+2. **Editar** (`editar.php`) → El humano corrige lo que la IA leyó mal → estado `revisado`.
+3. **Generar** (`generar.php`) → OpenRouter (modelo `openai/gpt-4o-mini`) redacta artículo SEO + copias para redes → PHP GD genera 4 imágenes → estado `generado`.
+4. **Vista previa** (`vista-previa.php`) → Se revisa todo antes de publicar.
+5. **Publicar** (`publicar.php`) → Envío por SMTP a la dirección secreta de Blogger → Lectura del feed para obtener la URL publicada → La URL se inyecta en las copias de redes → estado `publicado`.
+6. **Entregar** → Descargar ZIP+CSV (`descargar.php`) para Metricool, o enviar vía webhook (`webhook-make.php`) a Make/n8n.
+
+---
+
+## Instalación en Hostinger (paso a paso)
+
+### 1. Base de datos
+- En el panel de Hostinger → **Bases de datos MySQL** → Crear base de datos (ej. `autopub`) y usuario.
+- Entrar a **phpMyAdmin** → Importar `gitignore/database.sql` (crea 4 tablas).
+
+### 2. Archivos de configuración
+```bash
+# En la raíz de public_html/
+cp gitignore/config.example.php config.php
+cp gitignore/.env.example .env
+```
+
+Editar **`config.php`** con tus credenciales de base de datos (DB_HOST, DB_NAME, DB_USER, DB_PASS, DB_PORT).
+
+Editar **`.env`** con TODAS las variables:
+```env
+# Base de datos
+DB_HOST=localhost
+DB_NAME=autopub
+DB_USER=tu_usuario_db
+DB_PASS=tu_password_db
+DB_PORT=3306
+
+# OpenRouter (crear cuenta en openrouter.ai y generar API key)
+OPENROUTER_API_KEY=sk-or-xxxxxxxxxxxx
+OPENROUTER_MODEL_VISION=google/gemini-1.5-flash
+OPENROUTER_MODEL_TEXT=openai/gpt-4o-mini
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+
+# SMTP de Hostinger (Correo corporativo o SMTP del hosting)
+SMTP_HOST=smtp.tudominio.com
+SMTP_PORT=465
+SMTP_USER=tu_correo@tudominio.com
+SMTP_PASS=tu_password_smtp
+SMTP_SECURE=ssl
+
+# Blogger - Configuración > Otro > Publicar por correo electrónico
+BLOGGER_EMAIL_SECRETO=cta2022.abc123@blogger.com
+BLOG_URL=https://cta2022.blogspot.com/
+BLOG_FEED_URL=https://cta2022.blogspot.com/feeds/posts/default
+
+# Webhook opcional (Make / n8n)
+WEBHOOK_URL=https://hooks.make.com/tu_webhook_aqui
+WEBHOOK_SECRET=tu_secreto_opcional
+```
+
+### 3. Configurar Blogger "Publicar por correo"
+1. En Blogger: **Configuración → Otro → Publicar por correo electrónico**
+2. Crear/ver la dirección secreta (ej. `cta2022.abc123@blogger.com`)
+3. Elegir: **"Publicar como borrador"** (recomendado para revisar antes) o "Publicar directamente"
+4. Copiar esa dirección a `.env` → `BLOGGER_EMAIL_SECRETO`
+5. Poner la URL del feed en `.env` → `BLOG_FEED_URL` (formato: `https://tublog.blogspot.com/feeds/posts/default`)
+
+### 4. Subir archivos al hosting
+Subir **todo el contenido** a `public_html/` **EXCEPTO**:
+- `.env` (nunca se sube al repo, solo en el servidor)
+- Carpetas `gitignore/`, `md/` (solo documentación)
+
+Estructura final en el servidor:
+```
+public_html/
+├── index.php, subir.php, editar.php, generar.php, vista-previa.php, publicar.php, descargar.php, webhook-make.php, cron.php
+├── config.php, .htaccess
+├── clases/
+├── assets/
+├── uploads/originals/
+├── generado/covers/, generado/social/facebook/, instagram/, linkedin/
+├── temp/, logs/
+```
+
+### 5. Cron Job en Hostinger
+En **Hostinger → Avanzado → Cron Jobs** → Añadir:
+```
+Comando: php /home/tuusuario/public_html/cron.php
+Frecuencia: Cada 15 minutos (o lo que permita tu plan)
+```
+Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios.
+
+---
+
+## Variables de entorno (.env) - Referencia completa
+
+| Variable | Descripción | Ejemplo |
+|----------|-------------|---------|
+| `DB_HOST` | Host MySQL | `localhost` |
+| `DB_NAME` | Nombre BD | `autopub` |
+| `DB_USER` | Usuario BD | `u1234567_autopub` |
+| `DB_PASS` | Password BD | `********` |
+| `DB_PORT` | Puerto MySQL | `3306` |
+| `OPENROUTER_API_KEY` | Key de OpenRouter | `sk-or-xxx` |
+| `OPENROUTER_MODEL_VISION` | Modelo visión | `google/gemini-1.5-flash` |
+| `OPENROUTER_MODEL_TEXT` | Modelo texto | `openai/gpt-4o-mini` |
+| `OPENROUTER_BASE_URL` | URL API OpenRouter | `https://openrouter.ai/api/v1` |
+| `SMTP_HOST` | Servidor SMTP | `smtp.tudominio.com` |
+| `SMTP_PORT` | Puerto SMTP | `465` |
+| `SMTP_USER` | Usuario SMTP | `correo@tudominio.com` |
+| `SMTP_PASS` | Password SMTP | `********` |
+| `SMTP_SECURE` | `ssl` o `tls` | `ssl` |
+| `BLOGGER_EMAIL_SECRETO` | Email secreto Blogger | `blog.secreto@blogger.com` |
+| `BLOG_URL` | URL del blog | `https://cta2022.blogspot.com/` |
+| `BLOG_FEED_URL` | Feed Atom del blog | `https://cta2022.blogspot.com/feeds/posts/default` |
+| `WEBHOOK_URL` | URL webhook Make/n8n | `https://hooks.make.com/...` |
+| `WEBHOOK_SECRET` | Secreto HMAC | `secreto123` |
+
+---
+
+## Modelos de IA recomendados (OpenRouter)
+
+| Uso | Modelo | Costo aprox. | Por qué |
+|-----|--------|--------------|---------|
+| **Visión (leer foto)** | `google/gemini-1.5-flash` | ~$0.0002/img | Rápido, barato, buen JSON |
+| **Texto (redactar SEO)** | `openai/gpt-4o-mini` | ~$0.0001/1k tokens | Económico, buen español, sigue instrucciones |
+
+> **Nota:** Si querés usar generación de imágenes por IA (DALL-E, Stable Diffusion), se puede agregar como opción futura en `ImageComposer.php`. Por ahora se usa PHP GD (gratis, sin créditos, determinístico).
+
+---
+
+## Conexión con Metricool / Make / n8n
+
+### Opción A: Descarga manual (lista para usar)
+- En `vista-previa.php` o `publicar.php` → clic en **"Descargar paquete (ZIP + CSV)"**
+- El ZIP contiene:
+  - `imagenes/portada.jpg`, `facebook.jpg`, `instagram.jpg`, `linkedin.jpg`, `original.jpg`
+  - `articulo.html` (contenido completo para Blogger)
+  - `copias_redes.csv` (columnas: plataforma, texto_copia, estado)
+  - `README.txt` con instrucciones
+- Subí las imágenes y copiá los textos a Metricool manualmente.
+
+### Opción B: Automatizado con Make / n8n
+1. En Make/n8n: crear un **Webhook** (URL pública).
+2. Poner esa URL en `.env` → `WEBHOOK_URL` y un secreto en `WEBHOOK_SECRET`.
+3. En `publicar.php` (tras publicar) o manualmente: acceder a:
+   ```
+   https://tudominio.com/webhook-make.php?oferta_id=123
+   ```
+4. El webhook envía JSON con:
+   - Datos completos de la oferta
+   - Artículo (título, resumen, etiquetas, HTML)
+   - Piezas por plataforma (texto + URL de imagen)
+   - URL de la portada
+5. En Make: usar los datos para crear posts en Metricool, Buffer, Later, o directo a APIs de Facebook/Instagram/LinkedIn.
+
+---
+
+## Seguridad
+
+- `.htaccess` bloquea acceso directo a: `clases/`, `gitignore/`, `logs/`, `temp/`, `uploads/originals/`, `generado/`, `config.php`, `.env`, `database.sql`.
+- `.env` y `config.php` están en `.gitignore` → **nunca se suben a GitHub**.
+- Las imágenes subidas se guardan con nombres únicos (`oferta_<hash>.jpg`).
+- SMTP usa autenticación LOGIN sobre SSL/TLS.
+
+---
+
+## Solución de problemas comunes
+
+| Problema | Causa probable | Solución |
+|----------|----------------|----------|
+| "Error de cURL: 60" | SSL certificado | Verificar `OPENROUTER_BASE_URL` y que el hosting tenga CA certs actualizados |
+| "SMTP connect failed" | Credenciales SMTP | Revisar `SMTP_HOST`, `SMTP_PORT` (465 SSL / 587 TLS), usuario y pass en Hostinger |
+| "Blogger no publica" | Email secreto incorrecto | Regenerar en Blogger → Configuración > Publicar por correo |
+| "Feed no devuelve URL" | Feed bloqueado o title distinto | Verificar `BLOG_FEED_URL`; el match es por título |
+| "Imágenes no se generan" | PHP GD no instalado | En Hostinger: PHP Selector → extensiones → activar `gd` |
+| "Timeout en OpenRouter" | Modelo lento / imagen grande | Reducir tamaño de imagen antes de subir; usar `gemini-1.5-flash` |
+
+---
+
+## Próximos pasos / Mejoras futuras
+
+- [ ] Migración a **Blogger API v3** (OAuth) para control total (categorías, labels, programación).
+- [ ] Integración opcional de **generación de imágenes por IA** (DALL-E 3, Stable Diffusion) en `ImageComposer.php`.
+- [ ] Panel de **estadísticas de tráfico** (clics desde redes → blog) vía Google Analytics / Search Console API.
+- [ ] **Multi-idioma** (español/portugués/inglés) para ofertas internacionales.
+- [ ] **Cola de trabajo** persistente en BD para procesamiento asíncrono (si el volumen crece).
+
+---
+
+## Licencia y uso
+
+Proyecto personal para automatización propia. Código abierto para adaptar a tus necesidades. Sin garantías.
+
+---
+
+## Soporte
+
+Si tenés problemas en la instalación:
+1. Revisá `logs/app.log` y `logs/cron.log` en el servidor.
+2. Verificá que todas las variables de `.env` estén completas.
+3. Probá el SMTP con un script simple de prueba.
+4. Comprobá que la API Key de OpenRouter tenga créditos y acceso a los modelos indicados.

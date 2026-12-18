@@ -1,0 +1,31 @@
+# --- Autopub (Hostinger shared hosting) ---
+# Variables de entorno y configuración (nunca subir credenciales ni configuración local)
+.env
+.env.example
+config.php
+
+# Logs y temporales del servidor
+logs/
+temp/
+*.log
+
+# Subidas de usuarios (fotos originales)
+uploads/originals/
+
+# Archivos generados (portadas, piezas sociales, PDFs, ZIPs)
+generado/
+*.zip
+
+# IDE / editores
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# Sistema operativo
+Thumbs.db
+.DS_Store
+
+# Backups locales
+*.bak
+*.orig
