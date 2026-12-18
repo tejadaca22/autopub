@@ -42,19 +42,30 @@ class Mailer
         if ($this->host === '' || $this->user === '' || $this->pass === '') {
             return ['success' => false, 'error' => 'SMTP no configurado en .env', 'response' => null];
         }
+        if ($to === '') {
+            return ['success' => false, 'error' => 'Destinatario (BLOGGER_EMAIL_SECRETO) vacío en .env', 'response' => null];
+        }
 
-        $boundary = md5(uniqid(time()));
-        $headers  = "MIME-Version: 1.0\r\n";
-        $headers .= "From: {$this->user}\r\n";
-        $headers .= "Reply-To: {$this->user}\r\n";
-        $headers .= "Content-Type: multipart/mixed; boundary=\"{$boundary}\"\r\n";
+        $boundary = '=_autopub_' . md5(uniqid((string)mt_rand(), true));
+        $asuntoCodificado = $this->codificarAsunto($subject);
+        $from = $this->user;
+
+        $headers  = "Date: " . date('r') . "\r\n";
+        $headers .= "Message-ID: <" . md5(uniqid((string)mt_rand(), true)) . "@" . $this->dominioDe($from) . ">\r\n";
+        $headers .= "From: <{$from}>\r\n";
+        $headers .= "To: <{$to}>\r\n";
+        $headers .= "Reply-To: <{$from}>\r\n";
+        $headers .= "Subject: {$asuntoCodificado}\r\n";
+        $headers .= "MIME-Version: 1.0\r\n";
         $headers .= "X-Mailer: Autopub/1.0\r\n";
+        $headers .= "Content-Type: multipart/mixed; boundary=\"{$boundary}\"\r\n";
 
-        // Cuerpo del mensaje
-        $cuerpo = "--{$boundary}\r\n";
+        // Cuerpo HTML en base64 para que UTF-8 viaje intacto (tildes, ñ, emojis)
+        $cuerpo  = "--{$boundary}\r\n";
         $cuerpo .= "Content-Type: text/html; charset=UTF-8\r\n";
-        $cuerpo .= "Content-Transfer-Encoding: 7bit\r\n\r\n";
-        $cuerpo .= $html . "\r\n\r\n";
+        $cuerpo .= "Content-Transfer-Encoding: base64\r\n\r\n";
+        $cuerpo .= chunk_split(base64_encode($html), 76, "\r\n");
+        $cuerpo .= "\r\n";
 
         // Adjuntos
         foreach ($adjuntos as $adj) {
@@ -62,71 +73,99 @@ class Mailer
                 continue;
             }
             $contenido = file_get_contents($adj['ruta']);
-            $contenidoBase64 = chunk_split(base64_encode($contenido));
-            $mime = $adj['mime'] ?? mime_content_type($adj['ruta']);
+            if ($contenido === false) {
+                continue;
+            }
+            $contenidoBase64 = chunk_split(base64_encode($contenido), 76, "\r\n");
+            $mime = $adj['mime'] ?? (function_exists('mime_content_type') ? mime_content_type($adj['ruta']) : 'application/octet-stream');
             $nombre = $adj['nombre'] ?? basename($adj['ruta']);
 
             $cuerpo .= "--{$boundary}\r\n";
             $cuerpo .= "Content-Type: {$mime}; name=\"{$nombre}\"\r\n";
             $cuerpo .= "Content-Transfer-Encoding: base64\r\n";
             $cuerpo .= "Content-Disposition: attachment; filename=\"{$nombre}\"\r\n\r\n";
-            $cuerpo .= $contenidoBase64 . "\r\n\r\n";
+            $cuerpo .= $contenidoBase64 . "\r\n";
         }
 
         $cuerpo .= "--{$boundary}--\r\n";
 
         // Enviar por SMTP
-        return $this->enviarSmtp($to, $subject, $cuerpo, $headers);
+        return $this->enviarSmtp($to, $headers, $cuerpo);
     }
 
-    private function enviarSmtp(string $to, string $subject, string $cuerpo, string $headers): array
+    private function codificarAsunto(string $subject): string
+    {
+        if (preg_match('/^[\x20-\x7E]*$/', $subject)) {
+            return $subject;
+        }
+        if (function_exists('mb_encode_mimeheader')) {
+            return mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
+        }
+        return '=?UTF-8?B?' . base64_encode($subject) . '?=';
+    }
+
+    private function dominioDe(string $email): string
+    {
+        $pos = strrpos($email, '@');
+        $dominio = $pos === false ? 'localhost' : substr($email, $pos + 1);
+        return $dominio !== '' ? $dominio : 'localhost';
+    }
+
+    private function enviarSmtp(string $to, string $headers, string $cuerpo): array
     {
         // Determinar prefijo de conexión
         $proto = ($this->secure === 'ssl') ? 'ssl://' : 'tcp://';
-        $puerto = $this->port;
 
-        $conexion = @fsockopen($proto . $this->host, $puerto, $errno, $errstr, $this->timeout);
+        $conexion = @fsockopen($proto . $this->host, $this->port, $errno, $errstr, $this->timeout);
         if (!$conexion) {
-            return ['success' => false, 'error' => "No se pudo conectar al SMTP: {$errstr} ({$errno})", 'response' => null];
+            return ['success' => false, 'error' => "No se pudo conectar al SMTP ({$proto}{$this->host}:{$this->port}): {$errstr} ({$errno})", 'response' => null];
         }
 
         stream_set_timeout($conexion, $this->timeout);
 
         try {
-            $this->leerRespuesta($conexion, $respuesta);
-            $this->enviarComando($conexion, "EHLO localhost\r\n", $respuesta);
+            // Saludo del servidor
+            $respuesta = $this->esperar($conexion, [220], 'saludo');
+
+            // EHLO
+            $this->comando($conexion, "EHLO localhost\r\n", [250], 'EHLO');
 
             // STARTTLS si se pide
             if ($this->secure === 'tls') {
-                $this->enviarComando($conexion, "STARTTLS\r\n", $respuesta);
-                stream_crypto_enable($conexion, STREAM_CRYPTO_METHOD_TLS_CLIENT);
-                $this->enviarComando($conexion, "EHLO localhost\r\n", $respuesta);
+                $this->comando($conexion, "STARTTLS\r\n", [220], 'STARTTLS');
+                $ok = @stream_socket_enable_crypto($conexion, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+                if ($ok !== true) {
+                    throw new RuntimeException('No se pudo iniciar TLS con el servidor SMTP');
+                }
+                $this->comando($conexion, "EHLO localhost\r\n", [250], 'EHLO tras TLS');
             }
 
             // Autenticación LOGIN
-            $this->enviarComando($conexion, "AUTH LOGIN\r\n", $respuesta);
-            $this->enviarComando($conexion, base64_encode($this->user) . "\r\n", $respuesta);
-            $this->enviarComando($conexion, base64_encode($this->pass) . "\r\n", $respuesta);
+            $this->comando($conexion, "AUTH LOGIN\r\n", [334], 'AUTH LOGIN');
+            $this->comando($conexion, base64_encode($this->user) . "\r\n", [334], 'usuario SMTP');
+            $this->comando($conexion, base64_encode($this->pass) . "\r\n", [235], 'clave SMTP');
 
-            // From
-            $this->enviarComando($conexion, "MAIL FROM: <{$this->user}>\r\n", $respuesta);
-            // To
-            $this->enviarComando($conexion, "RCPT TO: <{$to}>\r\n", $respuesta);
-            // Data
-            $this->enviarComando($conexion, "DATA\r\n", $respuesta);
+            // Sobre
+            $this->comando($conexion, "MAIL FROM: <{$this->user}>\r\n", [250], 'MAIL FROM');
+            $this->comando($conexion, "RCPT TO: <{$to}>\r\n", [250, 251], 'RCPT TO');
+            $this->comando($conexion, "DATA\r\n", [354], 'DATA');
 
-            // Construir mensaje completo con headers
-            $mensaje = $headers . "\r\n";
-            $mensaje .= "Subject: {$subject}\r\n";
-            $mensaje .= "To: <{$to}>\r\n";
-            $mensaje .= "\r\n";
-            $mensaje .= $cuerpo;
-            $mensaje .= "\r\n.\r\n";
+            // Mensaje completo: normalizar saltos de línea + dot-stuffing
+            $mensaje = $headers . "\r\n" . $cuerpo;
+            $mensaje = preg_replace("/\r\n|\r|\n/", "\r\n", $mensaje) ?? $mensaje;
+            $mensaje = preg_replace('/^\./m', '..', $mensaje) ?? $mensaje;
+            if (!str_ends_with($mensaje, "\r\n")) {
+                $mensaje .= "\r\n";
+            }
 
-            fwrite($conexion, $mensaje);
-            $this->leerRespuesta($conexion, $respuesta);
+            if (@fwrite($conexion, $mensaje . ".\r\n") === false) {
+                throw new RuntimeException('No se pudo escribir el mensaje en la conexión SMTP');
+            }
+            $respuesta = $this->esperar($conexion, [250], 'envío del mensaje');
 
-            $this->enviarComando($conexion, "QUIT\r\n", $respuesta);
+            // QUIT (no crítico)
+            @fwrite($conexion, "QUIT\r\n");
+            $this->leerRespuesta($conexion);
             fclose($conexion);
 
             return ['success' => true, 'error' => null, 'response' => $respuesta];
@@ -136,22 +175,44 @@ class Mailer
         }
     }
 
-    private function enviarComando($conexion, string $comando, string &$respuesta): void
+    private function comando($conexion, string $comando, array $codigosEsperados, string $etapa): string
     {
-        fwrite($conexion, $comando);
-        $this->leerRespuesta($conexion, $respuesta);
+        if (@fwrite($conexion, $comando) === false) {
+            throw new RuntimeException("SMTP {$etapa}: no se pudo enviar el comando");
+        }
+        return $this->esperar($conexion, $codigosEsperados, $etapa);
     }
 
-    private function leerRespuesta($conexion, string &$respuesta): void
+    private function esperar($conexion, array $codigosEsperados, string $etapa): string
+    {
+        [$codigo, $respuesta] = $this->leerRespuesta($conexion);
+        if (!in_array($codigo, $codigosEsperados, true)) {
+            throw new RuntimeException("SMTP {$etapa} falló ({$codigo}): " . trim($respuesta));
+        }
+        return $respuesta;
+    }
+
+    /**
+     * Lee una respuesta SMTP (posiblemente multilínea).
+     * @return array{0: int, 1: string} [código, texto]
+     */
+    private function leerRespuesta($conexion): array
     {
         $respuesta = '';
-        $linea = '';
+        $codigo = 0;
         while (!feof($conexion)) {
-            $linea = fgets($conexion, 512);
+            $linea = fgets($conexion, 1024);
+            if ($linea === false) {
+                break;
+            }
             $respuesta .= $linea;
-            if (substr($linea, 3, 1) === ' ') {
+            if (strlen($linea) >= 3 && ctype_digit(substr($linea, 0, 3))) {
+                $codigo = (int) substr($linea, 0, 3);
+            }
+            if (strlen($linea) < 4 || $linea[3] !== '-') {
                 break;
             }
         }
+        return [$codigo, $respuesta];
     }
 }

@@ -35,8 +35,16 @@ try {
     $stmt->execute([$ofertaId]);
     $publicacion = $stmt->fetch();
 
-    // Piezas redes
-    $stmt = $pdo->prepare("SELECT * FROM piezas_redes_sociales WHERE oferta_id = ?");
+    // Piezas redes (última por plataforma, evita duplicados si se regeneró)
+    $stmt = $pdo->prepare("
+        SELECT p.* FROM piezas_redes_sociales p
+        INNER JOIN (
+            SELECT plataforma, MAX(id) AS max_id
+            FROM piezas_redes_sociales WHERE oferta_id = ?
+            GROUP BY plataforma
+        ) ult ON p.id = ult.max_id
+        ORDER BY p.id
+    ");
     $stmt->execute([$ofertaId]);
     $piezas = $stmt->fetchAll();
 

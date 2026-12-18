@@ -1,7 +1,8 @@
 <?php
 // ============================================
 // Autopub - Composición de imágenes con PHP GD
-// Genera portada del blog y piezas para redes sociales
+// Portada del blog + piezas para redes sociales
+// Paleta alineada al sistema visual (dark + teal)
 // ============================================
 
 declare(strict_types=1);
@@ -10,19 +11,8 @@ require_once __DIR__ . '/../config.php';
 
 class ImageComposer
 {
-    // Rutas base
     private string $coversDir;
     private string $socialDir;
-
-    // Colores por defecto (paleta profesional)
-    private array $colores = [
-        'fondo'      => [26, 54, 95],    // azul profundo
-        'fondo2'     => [41, 128, 185],  // azul medio
-        'texto'      => [255, 255, 255], // blanco
-        'texto_claro'=> [200, 220, 240], // azul claro
-        'acento'     => [243, 156, 18],  // naranja
-        'cta'        => [231, 76, 60],      // rojo para CTA
-    ];
 
     public function __construct()
     {
@@ -41,280 +31,238 @@ class ImageComposer
     }
 
     /**
-     * Genera todas las imágenes para una oferta: portada + 3 redes
+     * Genera todas las imágenes para una oferta: portada + 3 redes.
+     * Lanza Throwable si GD no está disponible o falla la escritura.
      */
     public function generarTodas(array $oferta, int $ofertaId): void
     {
-        $puesto   = html_entity_decode($oferta['titulo_puesto'] ?? 'Oferta laboral', ENT_QUOTES, 'UTF-8');
-        $localidad = html_entity_decode($oferta['localidad'] ?? '', ENT_QUOTES, 'UTF-8');
+        if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) {
+            throw new RuntimeException('La extensión GD de PHP no está activa o no soporta JPEG.');
+        }
 
-        // Portada del blog (1200x630)
-        $this->generarPortada($puesto, $localidad, $this->coversDir . '/' . $ofertaId . '_portada.jpg');
+        $puesto    = html_entity_decode((string)($oferta['titulo_puesto'] ?? 'Oferta laboral'), ENT_QUOTES, 'UTF-8');
+        $localidad = html_entity_decode((string)($oferta['localidad'] ?? ''), ENT_QUOTES, 'UTF-8');
 
-        // Redes sociales
-        $this->generarFacebook($puesto, $localidad, $this->socialDir . '/facebook/' . $ofertaId . '_facebook.jpg');
-        $this->generarInstagram($puesto, $localidad, $this->socialDir . '/instagram/' . $ofertaId . '_instagram.jpg');
-        $this->generarLinkedIn($puesto, $localidad, $this->socialDir . '/linkedin/' . $ofertaId . '_linkedin.jpg');
+        // Portada del blog (1200 x 630) — estilo sala de control
+        $this->componerPieza(
+            $this->coversDir . '/' . $ofertaId . '_portada.jpg',
+            1200, 630,
+            [5, 13, 22], [10, 42, 56],
+            [60, 230, 200], [200, 240, 250],
+            $puesto, $localidad,
+            'VER DETALLES EN EL BLOG',
+            'AUTOPUB // BLOG CTA 2022',
+            [48, 42, 38, 34, 30, 26, 22]
+        );
+
+        // Facebook (1200 x 630)
+        $this->componerPieza(
+            $this->socialDir . '/facebook/' . $ofertaId . '_facebook.jpg',
+            1200, 630,
+            [6, 20, 48], [12, 70, 130],
+            [125, 227, 255], [235, 245, 255],
+            $puesto, $localidad,
+            'Leer la oferta completa en el blog',
+            'OFERTA LABORAL // FACEBOOK',
+            [46, 42, 38, 34, 30, 26, 22]
+        );
+
+        // Instagram (1080 x 1080)
+        $this->componerPieza(
+            $this->socialDir . '/instagram/' . $ofertaId . '_instagram.jpg',
+            1080, 1080,
+            [12, 10, 30], [78, 24, 92],
+            [255, 180, 84], [250, 235, 250],
+            $puesto, $localidad,
+            'Link en el blog',
+            'OFERTA LABORAL // INSTAGRAM',
+            [52, 46, 40, 36, 32, 28, 24]
+        );
+
+        // LinkedIn (1200 x 628)
+        $this->componerPieza(
+            $this->socialDir . '/linkedin/' . $ofertaId . '_linkedin.jpg',
+            1200, 628,
+            [6, 18, 32], [14, 72, 108],
+            [125, 227, 255], [232, 243, 250],
+            $puesto, $localidad,
+            'Oferta laboral publicada en el blog',
+            'OPORTUNIDAD LABORAL // LINKEDIN',
+            [44, 40, 36, 32, 28, 24, 20]
+        );
     }
 
     // -----------------------------------------------------
-    // PORTADA DEL BLOG (1200 x 630)
+    // Composición genérica de una pieza
     // -----------------------------------------------------
-    private function generarPortada(string $puesto, string $localidad, string $ruta): void
-    {
-        $w = 1200;
-        $h = 630;
+
+    private function componerPieza(
+        string $ruta,
+        int $w,
+        int $h,
+        array $fondo1,
+        array $fondo2,
+        array $colorAcento,
+        array $colorClaro,
+        string $puesto,
+        string $localidad,
+        string $cta,
+        string $eyebrow,
+        array $tamanosTitulo
+    ): void {
         $img = imagecreatetruecolor($w, $h);
-
-        $this->degradadoLineal($img, $w, $h, $this->colores['fondo'], $this->colores['fondo2'], 90);
-
-        // Círculo decorativo
-        $colorCircle = imagecolorallocatealpha($img, 255, 255, 255, 180);
-        imagefilledellipse($img, $w - 150, $h - 150, 300, 300, $colorCircle);
-
-        // Texto puesto
-        $colorTexto = imagecolorallocate($img, ...$this->colores['texto']);
-        $colorAcento = imagecolorallocate($img, ...$this->colores['acento']);
-
-        $fuente = $this->buscarFuente(40);
-        $textoPuesto = mb_strtoupper($puesto, 'UTF-8');
-        $caja = imagettfbbox($fuente ? 40 : 5, 0, $fuente, $textoPuesto);
-        $anchoTexto = $caja[2] - $caja[0];
-        $x = ($w - $anchoTexto) / 2;
-        $y = $h / 2 - 40;
-
-        if ($fuente) {
-            imagettftext($img, 40, 0, $x, $y, $colorTexto, $fuente, $textoPuesto);
-        } else {
-            imagestring($img, 5, $x, $y, $textoPuesto, $colorTexto);
+        if ($img === false) {
+            throw new RuntimeException('No se pudo crear el lienzo GD.');
         }
 
-        // Línea decorativa
-        $lineaY = $y + 50;
-        imageline($img, $w * 0.3, $lineaY, $w * 0.7, $lineaY, $colorAcento);
+        $this->degradadoLineal($img, $w, $h, $fondo1, $fondo2);
+
+        // Grilla técnica sutil
+        $grid = imagecolorallocatealpha($img, 125, 227, 255, 120);
+        $paso = max(48, (int)round($w / 20));
+        for ($x = 0; $x < $w; $x += $paso) {
+            imageline($img, $x, 0, $x, $h, $grid);
+        }
+        for ($y = 0; $y < $h; $y += $paso) {
+            imageline($img, 0, $y, $w, $y, $grid);
+        }
+
+        // Halo decorativo (alpha 0-127)
+        $halo = imagecolorallocatealpha($img, $colorAcento[0], $colorAcento[1], $colorAcento[2], 108);
+        imagefilledellipse($img, (int)($w * 0.9), (int)($h * 0.08), (int)($w * 0.62), (int)($h * 0.95), $halo);
+
+        $cTexto   = imagecolorallocate($img, 245, 250, 252);
+        $cAcento  = imagecolorallocate($img, $colorAcento[0], $colorAcento[1], $colorAcento[2]);
+        $cClaro   = imagecolorallocate($img, $colorClaro[0], $colorClaro[1], $colorClaro[2]);
+
+        $fuente = $this->buscarFuente();
+        $titulo = $this->mayusculas($puesto);
+
+        // Etiqueta superior
+        $eyebrowX = (int)round($w * 0.06);
+        $eyebrowY = (int)round($h * 0.12);
+        $this->dibujarTexto($img, $fuente, 17, 2, $eyebrowX, $eyebrowY, $cAcento, $eyebrow);
+
+        // Título (auto-ajuste de tamaño para que entre en el ancho)
+        $maxAncho = $w - 160;
+        $tamano = $tamanosTitulo[count($tamanosTitulo) - 1];
+        foreach ($tamanosTitulo as $t) {
+            [$ancho] = $this->dimensionesTexto($fuente, $t, $this->gdEquivalente($t), $titulo);
+            if ($ancho <= $maxAncho) {
+                $tamano = $t;
+                break;
+            }
+        }
+        $gdTitulo = $this->gdEquivalente($tamano);
+        [$anchoTitulo] = $this->dimensionesTexto($fuente, $tamano, $gdTitulo, $titulo);
+
+        $yTitulo = (int)round($h * 0.52);
+        $xTitulo = (int)round(($w - $anchoTitulo) / 2);
+        $this->dibujarTexto($img, $fuente, $tamano, $gdTitulo, $xTitulo, $yTitulo, $cTexto, $titulo);
+
+        // Línea de acento bajo el título
+        $lineaY = $yTitulo + (int)round($h * 0.045);
+        $mitadLinea = (int)round($w * 0.055);
+        imagefilledrectangle($img, (int)($w / 2) - $mitadLinea, $lineaY, (int)($w / 2) + $mitadLinea, $lineaY + 3, $cAcento);
 
         // Localidad
         if ($localidad !== '') {
-            $textoLocalidad = '📍 ' . $localidad;
-            $cajaL = imagettfbbox($fuente ? 24 : 4, 0, $fuente, $textoLocalidad);
-            $anchoL = $cajaL[2] - $cajaL[0];
-            $xL = ($w - $anchoL) / 2;
-            $yL = $lineaY + 70;
-            if ($fuente) {
-                imagettftext($img, 24, 0, $xL, $yL, imagecolorallocate($img, ...$this->colores['texto_claro']), $fuente, $textoLocalidad);
-            } else {
-                imagestring($img, 4, $xL, $yL, $textoLocalidad, imagecolorallocate($img, ...$this->colores['texto_claro']));
+            $textoLugar = 'Lugar: ' . $localidad;
+            $tamanoLugar = 26;
+            [$wLugar] = $this->dimensionesTexto($fuente, $tamanoLugar, 4, $textoLugar);
+            if ($wLugar > $maxAncho) {
+                $tamanoLugar = 22;
+                [$wLugar] = $this->dimensionesTexto($fuente, $tamanoLugar, 4, $textoLugar);
             }
+            $yLugar = $lineaY + (int)round($h * 0.11);
+            $this->dibujarTexto($img, $fuente, $tamanoLugar, 4, (int)round(($w - $wLugar) / 2), $yLugar, $cClaro, $textoLugar);
         }
 
         // CTA inferior
-        $cta = 'VER DETALLES EN EL BLOG';
-        $cajaC = imagettfbbox($fuente ? 20 : 4, 0, $fuente, $cta);
-        $anchoC = $cajaC[2] - $cajaC[0];
-        $xC = ($w - $anchoC) / 2;
-        $yC = $h - 60;
-        if ($fuente) {
-            imagettftext($img, 20, 0, $xC, $yC, $colorTexto, $fuente, $cta);
-        } else {
-            imagestring($img, 4, $xC, $yC, $cta, $colorTexto);
+        $tamanoCta = $w >= 1080 ? 22 : 24;
+        $gdCta = $this->gdEquivalente($tamanoCta);
+        [$anchoCta] = $this->dimensionesTexto($fuente, $tamanoCta, $gdCta, $cta);
+        if ($anchoCta > $maxAncho) {
+            $tamanoCta = 20;
+            $gdCta = 4;
+            [$anchoCta] = $this->dimensionesTexto($fuente, $tamanoCta, $gdCta, $cta);
         }
+        $yCta = $h - (int)round($h * 0.09);
+        $this->dibujarTexto($img, $fuente, $tamanoCta, $gdCta, (int)round(($w - $anchoCta) / 2), $yCta, $cAcento, $cta);
 
-        imagejpeg($img, $ruta, 85);
+        // Guardar
+        $ok = imagejpeg($img, $ruta, 88);
         imagedestroy($img);
-    }
-
-    // -----------------------------------------------------
-    // FACEBOOK (1200 x 630)
-    // -----------------------------------------------------
-    private function generarFacebook(string $puesto, string $localidad, string $ruta): void
-    {
-        $w = 1200;
-        $h = 630;
-        $img = imagecreatetruecolor($w, $h);
-
-        $this->degradadoLineal($img, $w, $h, [0, 102, 255], [0, 66, 170], 90);
-
-        $colorTexto = imagecolorallocate($img, 255, 255, 255);
-        $colorAcento = imagecolorallocate($img, 255, 255, 255);
-
-        $fuente = $this->buscarFuente(36);
-        $textoPuesto = mb_strtoupper($puesto, 'UTF-8');
-        $caja = imagettfbbox($fuente ? 36 : 5, 0, $fuente, $textoPuesto);
-        $ancho = $caja[2] - $caja[0];
-        $x = ($w - $ancho) / 2;
-        $y = $h / 2 - 20;
-
-        if ($fuente) {
-            imagettftext($img, 36, 0, $x, $y, $colorTexto, $fuente, $textoPuesto);
-        } else {
-            imagestring($img, 5, $x, $y, $textoPuesto, $colorTexto);
+        if (!$ok || !file_exists($ruta)) {
+            throw new RuntimeException('No se pudo escribir la imagen en ' . $ruta);
         }
-
-        if ($localidad !== '') {
-            $textoL = '📍 ' . $localidad;
-            $cajaL = imagettfbbox($fuente ? 22 : 4, 0, $fuente, $textoL);
-            $anchoL = $cajaL[2] - $cajaL[0];
-            $xL = ($w - $anchoL) / 2;
-            $yL = $y + 60;
-            if ($fuente) {
-                imagettftext($img, 22, 0, $xL, $yL, $colorAcento, $fuente, $textoL);
-            } else {
-                imagestring($img, 4, $xL, $yL, $textoL, $colorAcento);
-            }
-        }
-
-        $cta = 'Leer más en el blog';
-        $cajaC = imagettfbbox($fuente ? 24 : 4, 0, $fuente, $cta);
-        $anchoC = $cajaC[2] - $cajaC[0];
-        $xC = ($w - $anchoC) / 2;
-        $yC = $h - 80;
-        if ($fuente) {
-            imagettftext($img, 24, 0, $xC, $yC, $colorTexto, $fuente, $cta);
-        } else {
-            imagestring($img, 4, $xC, $yC, $cta, $colorTexto);
-        }
-
-        imagejpeg($img, $ruta, 85);
-        imagedestroy($img);
-    }
-
-    // -----------------------------------------------------
-    // INSTAGRAM (1080 x 1080 cuadrado)
-    // -----------------------------------------------------
-    private function generarInstagram(string $puesto, string $localidad, string $ruta): void
-    {
-        $w = 1080;
-        $h = 1080;
-        $img = imagecreatetruecolor($w, $h);
-
-        $this->degradadoLineal($img, $w, $h, [193, 53, 132], [245, 222, 179], 45);
-
-        $colorTexto = imagecolorallocate($img, 255, 255, 255);
-        $colorAcento = imagecolorallocate($img, 255, 240, 200);
-
-        $fuente = $this->buscarFuente(44);
-        $textoPuesto = mb_strtoupper($puesto, 'UTF-8');
-        $caja = imagettfbbox($fuente ? 44 : 5, 0, $fuente, $textoPuesto);
-        $ancho = $caja[2] - $caja[0];
-        $x = ($w - $ancho) / 2;
-        $y = $h / 2 - 30;
-
-        if ($fuente) {
-            imagettftext($img, 44, 0, $x, $y, $colorTexto, $fuente, $textoPuesto);
-        } else {
-            imagestring($img, 5, $x, $y, $textoPuesto, $colorTexto);
-        }
-
-        if ($localidad !== '') {
-            $textoL = '📍 ' . $localidad;
-            $cajaL = imagettfbbox($fuente ? 28 : 4, 0, $fuente, $textoL);
-            $anchoL = $cajaL[2] - $cajaL[0];
-            $xL = ($w - $anchoL) / 2;
-            $yL = $y + 80;
-            if ($fuente) {
-                imagettftext($img, 28, 0, $xL, $yL, $colorAcento, $fuente, $textoL);
-            } else {
-                imagestring($img, 4, $xL, $yL, $textoL, $colorAcento);
-            }
-        }
-
-        $cta = 'Link en el blog';
-        $cajaC = imagettfbbox($fuente ? 30 : 4, 0, $fuente, $cta);
-        $anchoC = $cajaC[2] - $cajaC[0];
-        $xC = ($w - $anchoC) / 2;
-        $yC = $h - 120;
-        if ($fuente) {
-            imagettftext($img, 30, 0, $xC, $yC, $colorTexto, $fuente, $cta);
-        } else {
-            imagestring($img, 4, $xC, $yC, $cta, $colorTexto);
-        }
-
-        imagejpeg($img, $ruta, 85);
-        imagedestroy($img);
-    }
-
-    // -----------------------------------------------------
-    // LINKEDIN (1200 x 628)
-    // -----------------------------------------------------
-    private function generarLinkedIn(string $puesto, string $localidad, string $ruta): void
-    {
-        $w = 1200;
-        $h = 628;
-        $img = imagecreatetruecolor($w, $h);
-
-        $this->degradadoLineal($img, $w, $h, [0, 119, 181], [0, 77, 117], 90);
-
-        $colorTexto = imagecolorallocate($img, 255, 255, 255);
-        $colorAcento = imagecolorallocate($img, 255, 255, 255);
-
-        $fuente = $this->buscarFuente(34);
-        $textoPuesto = mb_strtoupper($puesto, 'UTF-8');
-        $caja = imagettfbbox($fuente ? 34 : 5, 0, $fuente, $textoPuesto);
-        $ancho = $caja[2] - $caja[0];
-        $x = ($w - $ancho) / 2;
-        $y = $h / 2 - 10;
-
-        if ($fuente) {
-            imagettftext($img, 34, 0, $x, $y, $colorTexto, $fuente, $textoPuesto);
-        } else {
-            imagestring($img, 5, $x, $y, $textoPuesto, $colorTexto);
-        }
-
-        if ($localidad !== '') {
-            $textoL = '📍 ' . $localidad;
-            $cajaL = imagettfbbox($fuente ? 22 : 4, 0, $fuente, $textoL);
-            $anchoL = $cajaL[2] - $cajaL[0];
-            $xL = ($w - $anchoL) / 2;
-            $yL = $y + 60;
-            if ($fuente) {
-                imagettftext($img, 22, 0, $xL, $yL, $colorAcento, $fuente, $textoL);
-            } else {
-                imagestring($img, 4, $xL, $yL, $textoL, $colorAcento);
-            }
-        }
-
-        $cta = 'Oferta laboral publicada en el blog';
-        $cajaC = imagettfbbox($fuente ? 24 : 4, 0, $fuente, $cta);
-        $anchoC = $cajaC[2] - $cajaC[0];
-        $xC = ($w - $anchoC) / 2;
-        $yC = $h - 80;
-        if ($fuente) {
-            imagettftext($img, 24, 0, $xC, $yC, $colorTexto, $fuente, $cta);
-        } else {
-            imagestring($img, 4, $xC, $yC, $cta, $colorTexto);
-        }
-
-        imagejpeg($img, $ruta, 85);
-        imagedestroy($img);
     }
 
     // -----------------------------------------------------
     // Utilidades internas
     // -----------------------------------------------------
 
-    private function buscarFuente(int $tamano): ?string
+    private function buscarFuente(): ?string
     {
-        // Intentar fuentes comunes en Linux (Hostinger) y Windows (desarrollo local)
         $candidatos = [
             '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-            '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+            '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
+            '/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf',
             '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
-            '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+            '/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf',
+            '/usr/share/fonts/liberation/LiberationSans-Bold.ttf',
+            __DIR__ . '/../assets/fonts/DejaVuSans-Bold.ttf',
             'C:\\Windows\\Fonts\\arialbd.ttf',
             'C:\\Windows\\Fonts\\arial.ttf',
             'C:\\Windows\\Fonts\\calibri.ttf',
         ];
         foreach ($candidatos as $fuente) {
-            if (file_exists($fuente)) {
+            if (is_file($fuente)) {
                 return $fuente;
             }
         }
         return null;
     }
 
-    private function degradadoLineal($img, int $w, int $h, array $color1, array $color2, int $angulo = 90): void
+    private function mayusculas(string $texto): string
     {
-        // Degradado simple línea por línea
+        return function_exists('mb_strtoupper') ? mb_strtoupper($texto, 'UTF-8') : strtoupper($texto);
+    }
+
+    private function gdEquivalente(int $tamano): int
+    {
+        if ($tamano >= 40) return 5;
+        if ($tamano >= 24) return 4;
+        if ($tamano >= 18) return 3;
+        return 2;
+    }
+
+    /**
+     * @return array{0: int, 1: int} [ancho, alto]
+     */
+    private function dimensionesTexto(?string $fuente, int $tamanoTtf, int $tamanoGd, string $texto): array
+    {
+        if ($fuente !== null) {
+            $caja = imagettfbbox($tamanoTtf, 0, $fuente, $texto);
+            if (is_array($caja)) {
+                return [(int)($caja[2] - $caja[0]), (int)abs($caja[1] - $caja[7])];
+            }
+        }
+        return [imagefontwidth($tamanoGd) * strlen($texto), imagefontheight($tamanoGd)];
+    }
+
+    private function dibujarTexto($img, ?string $fuente, int $tamanoTtf, int $tamanoGd, int $x, int $y, int $color, string $texto): void
+    {
+        if ($fuente !== null) {
+            imagettftext($img, $tamanoTtf, 0, $x, $y, $color, $fuente, $texto);
+        } else {
+            // Fuente interna: y es línea base → restar la altura para alinear como TTF
+            imagestring($img, $tamanoGd, $x, $y - imagefontheight($tamanoGd), $texto, $color);
+        }
+    }
+
+    private function degradadoLineal($img, int $w, int $h, array $color1, array $color2): void
+    {
         for ($i = 0; $i <= $h; $i++) {
             $ratio = $i / $h;
             $r = (int)($color1[0] + ($color2[0] - $color1[0]) * $ratio);

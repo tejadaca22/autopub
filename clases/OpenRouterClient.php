@@ -162,7 +162,7 @@ Con los siguientes datos de una oferta laboral, redactá:
 2) RESUMEN SEO (máx. 160 caracteres, para meta descripción)
 3) ETIQUETAS (5-8 etiquetas separadas por comas)
 4) CONTENIDO HTML del artículo (usar <h1>, <h2>, <p>, <ul>, <li>; no usar <script>, <iframe> ni formularios)
-5) COPIA PARA REDES SOCIALES: resumen atractivo del puesto + localidad + enlace al blog [$urlBlog]
+5) COPIA PARA REDES SOCIALES: resumen atractivo del puesto + localidad + el enlace al blog escribiendo EXACTAMENTE $urlBlog (en texto plano, sin agregar corchetes ni formato markdown)
    IMPORTANTE: la copia para redes NO debe incluir cómo postularse ni datos de contacto. El objetivo es que la persona entre al blog para ver eso.
 
 Datos de la oferta (solo usar lo que está aquí, no inventar):

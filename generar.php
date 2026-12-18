@@ -50,7 +50,15 @@ if ($oferta) {
         $stmt->execute([$ofertaId]);
         $publicacion = $stmt->fetch();
 
-        $stmt = $pdo->prepare("SELECT * FROM piezas_redes_sociales WHERE oferta_id = ?");
+        $stmt = $pdo->prepare("
+            SELECT p.* FROM piezas_redes_sociales p
+            INNER JOIN (
+                SELECT plataforma, MAX(id) AS max_id
+                FROM piezas_redes_sociales WHERE oferta_id = ?
+                GROUP BY plataforma
+            ) ult ON p.id = ult.max_id
+            ORDER BY p.id
+        ");
         $stmt->execute([$ofertaId]);
         $piezas = $stmt->fetchAll();
 
@@ -66,13 +74,14 @@ if ($oferta) {
 }
 
 // Procesar generación
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $oferta) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $oferta && empty($oferta['url_blog']) && $oferta['estado'] !== 'publicado') {
     $accion = $_POST['accion'];
 
     if ($accion === 'generar_contenido') {
         // 1. Redactar con OpenRouter (modelo de texto)
         $cliente = new OpenRouterClient();
-        $urlBlog = BLOG_URL . '?oferta=' . $ofertaId; // URL placeholder, se actualiza al publicar
+        // Placeholder que publish.php reemplaza por la URL real cuando Blogger publica el post.
+        $urlBlog = '[ENLACE_AL_BLOG]';
         $resultado = $cliente->redactarContenido($oferta, $urlBlog);
 
         if (!$resultado['success']) {
@@ -102,7 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $oferta)
                 $pdo->prepare("UPDATE ofertas_laborales SET estado = 'generado' WHERE id = ?")
                     ->execute([$ofertaId]);
 
-                // 3. Generar copias para redes (una por plataforma)
+                // 3. Generar copias para redes (una por plataforma). Si se regenera, reemplazar las anteriores.
+                $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ?")->execute([$ofertaId]);
                 $copiaRedes = $datosIA['copia_redes'] ?? '';
                 $plataformas = ['facebook', 'instagram', 'linkedin'];
 
@@ -119,23 +129,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $oferta)
 
                 $pdo->commit();
 
-                // 4. Generar imágenes con PHP GD
-                $composer = new ImageComposer();
-                $composer->generarTodas($oferta, $ofertaId);
+                // 4. Generar imágenes con PHP GD (un fallo de GD no debe romper la página)
+                $errorImagenes = null;
+                try {
+                    $composer = new ImageComposer();
+                    $composer->generarTodas($oferta, $ofertaId);
+                } catch (Throwable $e) {
+                    $errorImagenes = $e->getMessage();
+                }
 
-                // Log
-                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                    ->execute(['generar_contenido', "Oferta #$ofertaId generada con IA e imágenes"]);
+                if ($errorImagenes === null) {
+                    // Log
+                    $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                        ->execute(['generar_contenido', "Oferta #$ofertaId generada con IA e imágenes"]);
 
-                $mensaje = 'Contenido e imágenes generados correctamente. Revisá en la vista previa.';
-                $tipoMensaje = 'exito';
+                    $mensaje = 'Contenido e imágenes generados correctamente. Revisá en la vista previa.';
+                    $tipoMensaje = 'exito';
+                } else {
+                    $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                        ->execute(['generar_error', "Oferta #$ofertaId: imágenes no generadas: $errorImagenes"]);
+
+                    $mensaje = 'El artículo se generó y guardó, pero falló la creación de imágenes: ' . $errorImagenes;
+                    $tipoMensaje = 'error';
+                }
 
                 // Recargar datos
                 $stmt = $pdo->prepare("SELECT * FROM publicaciones_blog WHERE oferta_id = ? ORDER BY id DESC LIMIT 1");
                 $stmt->execute([$ofertaId]);
                 $publicacion = $stmt->fetch();
 
-                $stmt = $pdo->prepare("SELECT * FROM piezas_redes_sociales WHERE oferta_id = ?");
+                $stmt = $pdo->prepare("
+                    SELECT p.* FROM piezas_redes_sociales p
+                    INNER JOIN (
+                        SELECT plataforma, MAX(id) AS max_id
+                        FROM piezas_redes_sociales WHERE oferta_id = ?
+                        GROUP BY plataforma
+                    ) ult ON p.id = ult.max_id
+                    ORDER BY p.id
+                ");
                 $stmt->execute([$ofertaId]);
                 $piezas = $stmt->fetchAll();
 
@@ -167,6 +198,14 @@ ui_start(
 <?php endif; ?>
 
 <?php if ($oferta): ?>
+    <?php if (!empty($oferta['url_blog']) || $oferta['estado'] === 'publicado'): ?>
+        <div class="alert success" style="--d:.05s">
+            Esta oferta ya fue publicada en el blog. No se puede regenerar el contenido.
+            <?php if (!empty($oferta['url_blog'])): ?>
+                <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener">Ver publicación</a>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
     <section class="action-panel" style="--d:.05s">
         <div>
             <?php if (!$publicacion): ?>
@@ -186,6 +225,7 @@ ui_start(
             <?php endif; ?>
         </form>
     </section>
+    <?php endif; ?>
 
     <?php if ($publicacion): ?>
     <section class="panel" style="--d:.1s">
