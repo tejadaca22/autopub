@@ -487,7 +487,7 @@ $portadaExiste = file_exists($portadaRuta);
 $imagenOriginalRuta = UPLOADS_DIR . '/' . basename((string)($oferta['imagen_original'] ?? ''));
 $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($imagenOriginalRuta);
 ?>
-<form method="POST" action="editar.php" id="oferta-form">
+<form method="POST" action="editar.php?oferta_id=<?= h($oferta['id']) ?>" id="oferta-form">
     <input type="hidden" name="oferta_id" value="<?= h($oferta['id']) ?>">
 
     <div class="split">
