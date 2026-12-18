@@ -30,8 +30,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'elimi
                 exit;
             }
 
-            // Elimina la oferta y, por FK ON DELETE CASCADE, publicación y piezas de redes
+            // Eliminar primero las tablas hijas (por si el hosting no aplicó las FK ON DELETE CASCADE)
+            $pdo->beginTransaction();
+            $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ?")->execute([$eliminarId]);
+            $pdo->prepare("DELETE FROM publicaciones_blog WHERE oferta_id = ?")->execute([$eliminarId]);
             $pdo->prepare("DELETE FROM ofertas_laborales WHERE id = ?")->execute([$eliminarId]);
+            $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                ->execute(['eliminar_oferta', "Oferta #$eliminarId eliminada: " . $ofertaEliminar['titulo_puesto']]);
+            $pdo->commit();
 
             // Limpieza de archivos asociados
             if (!empty($ofertaEliminar['imagen_original'])) {
@@ -42,12 +48,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'elimi
                 @unlink(SOCIAL_DIR . '/' . $red . '/' . $eliminarId . '_' . $red . '.jpg');
             }
 
-            $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                ->execute(['eliminar_oferta', "Oferta #$eliminarId eliminada: " . $ofertaEliminar['titulo_puesto']]);
-
             header('Location: index.php?msg=eliminada');
             exit;
         } catch (PDOException $e) {
+            if (isset($pdo) && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             $mensaje = 'Error eliminando la oferta: ' . $e->getMessage();
             $tipoMensaje = 'error';
         }

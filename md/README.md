@@ -21,20 +21,21 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 
 ```
 /public_html/                # Raíz web (subir al hosting)
-├── index.php                # Panel principal: listado de ofertas y estados
-├── subir.php                # Subir foto → OpenRouter → guardar extraído
-├── editar.php               # Revisar y corregir datos extraídos por la IA
-├── generar.php              # Generar artículo SEO + copias sociales + imágenes
-├── vista-previa.php         # Revisar artículo y piezas antes de publicar
-├── publicar.php             # Publicar en Blogger (por email) y cerrar flujo
+├── index.php                # Panel principal: ofertas registradas (Ver / Eliminar)
+├── subir.php                # Subir captura + fuente → OpenRouter → redirige a editar.php
+├── editar.php               # Gestión de la oferta: datos, blog, Facebook, Instagram y LinkedIn
+├── generar.php              # (Legacy) generación conjunta; la UI usa editar.php
+├── vista-previa.php         # (Legacy) vista previa; la UI usa editar.php
+├── publicar.php             # (Legacy) publicar en Blogger; la UI usa editar.php
 ├── descargar.php            # Descargar paquete ZIP por oferta (imágenes + CSV)
 ├── webhook-make.php         # Endpoint opcional para Make / n8n / otros
 ├── cron.php                 # Tareas programadas (llamar desde Hostinger Cron Jobs)
 ├── config.php               # Carga de .env, constantes, conexión PDO (crear desde config.example.php)
 ├── .htaccess                # Protección de carpetas sensibles
 ├── clases/
-│   ├── OpenRouterClient.php # IA: visión (extraer) + texto (redactar SEO)
-│   ├── ImageComposer.php    # PHP GD: compone portada y piezas sociales
+│   ├── OpenRouterClient.php # IA: visión (extraer) + texto (artículo blog y copia por red)
+│   ├── ImageComposer.php    # PHP GD: portada y piezas sociales individuales
+│   ├── BlogPublisher.php    # Feed de Blogger: obtener URL e inyectarla en copias
 │   └── Mailer.php           # SMTP directo para Blogger por correo
 ├── assets/
 │   ├── css/, js/, img/
@@ -55,12 +56,14 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 
 ## Flujo de trabajo completo
 
-1. **Subir foto** (`subir.php`) → OpenRouter (modelo `google/gemini-1.5-flash`) extrae datos → se guarda en MySQL (`ofertas_laborales`, estado `extraido`).
-2. **Editar** (`editar.php`) → El humano corrige lo que la IA leyó mal → estado `revisado`.
-3. **Generar** (`generar.php`) → OpenRouter (modelo `openai/gpt-4o-mini`) redacta artículo SEO + copias para redes → PHP GD genera 4 imágenes → estado `generado`.
-4. **Vista previa** (`vista-previa.php`) → Se revisa todo antes de publicar.
-5. **Publicar** (`publicar.php`) → Envío por SMTP a la dirección secreta de Blogger → Lectura del feed para obtener la URL publicada → La URL se inyecta en las copias de redes → estado `publicado`.
-6. **Entregar** → Descargar ZIP+CSV (`descargar.php`) para Metricool, o enviar vía webhook (`webhook-make.php`) a Make/n8n.
+1. **Subir foto + fuente** (`subir.php`) → formulario único: captura de imagen (JPG/PNG/WEBP) y fuente (texto libre), ambos obligatorios → OpenRouter Vision extrae los datos → se guarda en MySQL (`ofertas_laborales`, estado `extraido`) → redirige a `editar.php?oferta_id=<id>`.
+2. **Gestionar oferta** (`editar.php`) → secciones: Imagen original, Datos de la oferta (editables y guardables), Artículo para el blog, Artículo para Facebook, Artículo para Instagram y Artículo para LinkedIn.
+3. **Generar por canal** → cada sección tiene su botón **Generar texto con IA** (toma como base los datos de la oferta):
+   - Blog: título SEO, resumen SEO, etiquetas, bloque HTML, vista previa HTML e imagen de portada.
+   - Redes: descripción/copy (con enlace al blog, sin contacto ni postulación) e imagen de la plataforma.
+4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
+5. **Publicar en redes** → botones "Publicar en Facebook / Instagram / Linkedin" marcan la pieza como publicada; incluye "Copiar texto" y "Descargar imagen" para publicar manualmente. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
+6. **Eliminar oferta** → desde `index.php` (botón Eliminar) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
 
 ---
 

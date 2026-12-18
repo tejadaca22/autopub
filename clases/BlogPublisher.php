@@ -52,14 +52,44 @@ class BlogPublisher
     }
 
     /**
+     * Devuelve las URLs (rel=alternate) de las últimas entradas del feed.
+     * Sirve como línea base para no confundir una entrada previa con la recién publicada.
+     *
+     * @return array<string>
+     */
+    public static function urlsEnFeed(int $maxResultados = 5): array
+    {
+        $xml = self::cargarFeedXml($maxResultados);
+        if ($xml === null) {
+            return [];
+        }
+        $urls = [];
+        foreach ($xml->entry as $entry) {
+            foreach ($entry->link as $link) {
+                $attrs = $link->attributes();
+                $rel = (string)($attrs['rel'] ?? '');
+                $href = (string)($attrs['href'] ?? '');
+                if (($rel === '' || $rel === 'alternate') && $href !== '') {
+                    $urls[] = $href;
+                    break;
+                }
+            }
+        }
+        return array_values(array_unique($urls));
+    }
+
+    /**
      * Busca en el feed la entrada cuyo título coincide con el artículo enviado.
      * Reintenta opcionalmente porque Blogger puede tardar unos segundos en reflejarlo.
+     * Si hay varias entradas con el mismo título, devuelve la más reciente.
+     *
+     * @param array<string> $excluirUrls URLs que no deben aceptarse (entradas previas)
      */
-    public static function buscarUrlPublicada(string $tituloBuscado, int $intentos = 1, int $esperaSegundos = 0): string
+    public static function buscarUrlPublicada(string $tituloBuscado, int $intentos = 1, int $esperaSegundos = 0, array $excluirUrls = []): string
     {
         $intentos = max(1, $intentos);
         for ($i = 0; $i < $intentos; $i++) {
-            $url = self::buscarUrlUnaVez($tituloBuscado);
+            $url = self::buscarUrlUnaVez($tituloBuscado, $excluirUrls);
             if ($url !== '') {
                 return $url;
             }
@@ -70,26 +100,37 @@ class BlogPublisher
         return '';
     }
 
-    private static function buscarUrlUnaVez(string $tituloBuscado): string
+    private static function cargarFeedXml(int $maxResultados = 5): ?SimpleXMLElement
     {
-        $buscado = self::normalizarTitulo($tituloBuscado);
-        if ($buscado === '') {
-            return '';
-        }
-
-        $urlFeed = BLOG_FEED_URL . (str_contains(BLOG_FEED_URL, '?') ? '&' : '?') . 'max-results=5&t=' . time();
+        $urlFeed = BLOG_FEED_URL . (str_contains(BLOG_FEED_URL, '?') ? '&' : '?')
+            . 'max-results=' . max(1, $maxResultados) . '&t=' . time();
         $xmlStr = self::descargarFeed($urlFeed);
         if ($xmlStr === '') {
-            return '';
+            return null;
         }
 
         $erroresPrevios = libxml_use_internal_errors(true);
         $xml = simplexml_load_string($xmlStr);
         libxml_clear_errors();
         libxml_use_internal_errors($erroresPrevios);
-        if ($xml === false) {
+        return $xml === false ? null : $xml;
+    }
+
+    private static function buscarUrlUnaVez(string $tituloBuscado, array $excluirUrls = []): string
+    {
+        $buscado = self::normalizarTitulo($tituloBuscado);
+        if ($buscado === '') {
             return '';
         }
+
+        $xml = self::cargarFeedXml(5);
+        if ($xml === null) {
+            return '';
+        }
+
+        $excluir = array_flip($excluirUrls);
+        $mejorUrl = '';
+        $mejorTs = -1;
 
         foreach ($xml->entry as $entry) {
             $titulo = self::normalizarTitulo((string)$entry->title);
@@ -99,16 +140,35 @@ class BlogPublisher
             if (!$coincide) {
                 continue;
             }
+
+            $href = '';
             foreach ($entry->link as $link) {
                 $attrs = $link->attributes();
                 $rel = (string)($attrs['rel'] ?? '');
-                $href = (string)($attrs['href'] ?? '');
-                if (($rel === '' || $rel === 'alternate') && $href !== '') {
-                    return $href;
+                $candidato = (string)($attrs['href'] ?? '');
+                if (($rel === '' || $rel === 'alternate') && $candidato !== '') {
+                    $href = $candidato;
+                    break;
                 }
             }
+            if ($href === '' || isset($excluir[$href])) {
+                continue;
+            }
+
+            $ts = strtotime((string)($entry->published ?? ''));
+            if ($ts === false) {
+                $ts = strtotime((string)($entry->updated ?? ''));
+            }
+            if ($ts === false) {
+                $ts = 0;
+            }
+
+            if ($mejorUrl === '' || $ts > $mejorTs) {
+                $mejorUrl = $href;
+                $mejorTs = $ts;
+            }
         }
-        return '';
+        return $mejorUrl;
     }
 
     /**

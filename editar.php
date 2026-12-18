@@ -69,6 +69,18 @@ function editar_url_archivo(string $ruta): string
     return rtrim(APP_URL, '/') . '/' . ltrim($rel, '/');
 }
 
+/**
+ * URLs de blog ya asociadas a otras ofertas (para no confundir entradas con el mismo título).
+ *
+ * @return array<string>
+ */
+function editar_urls_ocupadas(PDO $pdo, int $ofertaId): array
+{
+    $stmt = $pdo->prepare("SELECT url_blog FROM ofertas_laborales WHERE id <> ? AND url_blog IS NOT NULL AND url_blog <> ''");
+    $stmt->execute([$ofertaId]);
+    return array_values(array_filter(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
+}
+
 $pdo = null;
 $oferta = null;
 $publicacion = null;
@@ -350,6 +362,11 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                 ];
                             }
 
+                            $urlsBloqueadas = array_values(array_unique(array_merge(
+                                editar_urls_ocupadas($pdo, $ofertaId),
+                                BlogPublisher::urlsEnFeed(5)
+                            )));
+
                             $resultado = $mailer->enviar(BLOGGER_EMAIL_SECRETO, $asunto, $html, $adjuntos);
 
                             if (!$resultado['success']) {
@@ -361,7 +378,7 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                 $tipoMensaje = 'error';
                             } else {
                                 // Correo aceptado por SMTP: buscar la URL en el feed (reintentos cortos)
-                                $urlPublicada = BlogPublisher::buscarUrlPublicada($asunto, 3, 2);
+                                $urlPublicada = BlogPublisher::buscarUrlPublicada($asunto, 3, 2, $urlsBloqueadas);
 
                                 $pdo->beginTransaction();
                                 $pdo->prepare("
@@ -411,7 +428,12 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                         $tipoMensaje = 'error';
                     } else {
                         try {
-                            $urlEncontrada = BlogPublisher::buscarUrlPublicada((string)$publicacion['titulo'], 2, 2);
+                            $urlEncontrada = BlogPublisher::buscarUrlPublicada(
+                                (string)$publicacion['titulo'],
+                                2,
+                                2,
+                                editar_urls_ocupadas($pdo, $ofertaId)
+                            );
                             if ($urlEncontrada === '') {
                                 $mensaje = 'La entrada todavía no aparece en el feed del blog. Esperá unos segundos y reintentá.';
                                 $tipoMensaje = 'error';
