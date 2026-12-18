@@ -130,17 +130,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     $pdo->prepare("UPDATE ofertas_laborales SET estado = 'generado' WHERE id = ?")
                                         ->execute([$ofertaId]);
 
-                                    // Generar imágenes (portada + 3 redes)
-                                    try {
-                                        $composer = new ImageComposer();
-                                        $composer->generarTodas($oferta, $ofertaId);
-                                    } catch (Throwable $eImg) {
-                                        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                                            ->execute(['imagen_error', "Oferta #$ofertaId: " . $eImg->getMessage()]);
-                                    }
+                                    // NOTA: No se generan imágenes aquí desde subir.php.
+                                    // Las imágenes se generarán luego desde editar.php (botón "Generar portada" / "Generar todas").
+                                    // Esto evita la generación robótica de titulares motion graphic.
+                                    // GenerarTodas() queda habilitado en editar.php para control manual.
 
                                     $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                                        ->execute(['generar_todo', "Oferta #$ofertaId: todos los textos generados con IA desde subir.php"]);
+                                        ->execute(['generar_todo', "Oferta #$ofertaId: textos generados con IA desde subir.php (sin imágenes)"]);
                                 }
                             } else {
                                 $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
@@ -167,9 +163,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ui_start(
     'Autopub · Subir oferta laboral',
     'subir',
-    'Autopub // Ingesta',
+    '',
     'Nueva oferta',
-    'Subí la captura del aviso y cargá la fuente. La IA extrae los datos y te lleva a la gestión de la oferta.'
+    ''
 );
 ?>
 
@@ -197,7 +193,6 @@ ui_start(
         <div class="field" style="width:100%; margin-bottom:0;">
             <label class="label" for="fuente">Fuente <span class="req">Obligatorio</span></label>
             <input class="input" type="text" id="fuente" name="fuente" value="<?= h($fuenteValor) ?>" maxlength="500" placeholder="URL, email o texto de donde salió la oferta" required>
-            <p class="hint">Podés pegar un enlace, un correo o cualquier texto de referencia.</p>
         </div>
 
         <div class="field" style="width:100%; margin-bottom:0;">
@@ -205,7 +200,10 @@ ui_start(
                 <input type="checkbox" name="empresa_conocida" value="1" style="width:auto; margin:0;">
                 ¿Se trata de una empresa conocida en el medio?
             </label>
-            <p class="hint" style="margin:4px 0 0;">Si se marca, se prioriza el reconocimiento de marca en la extracción.</p>
+            <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
+                <input type="checkbox" name="aviso_pago" value="1" style="width:auto; margin:0;">
+                ¿Se trata de un aviso pago?
+            </label>
         </div>
 
         <button type="submit" class="btn btn-primary btn-lg">Procesar con IA</button>

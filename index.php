@@ -158,9 +158,9 @@ $acciones = '<a href="subir.php" class="btn btn-primary"><span aria-hidden="true
 ui_start(
     'Autopub · Panel de ofertas',
     'index',
-    'Autopub // Panel',
+    '',
     'Centro de control',
-    'Ofertas laborales del <strong>Blog CTA 2022</strong>. Extraé, revisá, generá y publicá desde un solo lugar.',
+    '',
     $acciones
 );
 ?>
@@ -169,30 +169,7 @@ ui_start(
     <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>"><?= h($mensaje) ?></div>
 <?php endif; ?>
 
-<section class="stat-grid" aria-label="Estadísticas">
-    <article class="stat" style="--d:.05s">
-        <div class="stat-k"><span>01 // Total</span><span>Ofertas</span></div>
-        <div class="stat-v accent"><?= $total ?></div>
-        <div class="stat-bar"><i style="--w:100%"></i></div>
-    </article>
-    <article class="stat" style="--d:.11s">
-        <div class="stat-k"><span>02 // Cola</span><span>Pendiente IA</span></div>
-        <div class="stat-v amber"><?= $pendientes ?></div>
-        <div class="stat-bar"><i style="--w:<?= $pct($pendientes) ?>%; --bar:linear-gradient(90deg,#ffb454,#ffd08a)"></i></div>
-    </article>
-    <article class="stat" style="--d:.17s">
-        <div class="stat-k"><span>03 // Listas</span><span>Para generar</span></div>
-        <div class="stat-v cyan"><?= $listas ?></div>
-        <div class="stat-bar"><i style="--w:<?= $pct($listas) ?>%; --bar:linear-gradient(90deg,#7de3ff,#a5ecff)"></i></div>
-    </article>
-    <article class="stat" style="--d:.23s">
-        <div class="stat-k"><span>04 // En vivo</span><span>Publicadas</span></div>
-        <div class="stat-v green"><?= $publicadas ?></div>
-        <div class="stat-bar"><i style="--w:<?= $pct($publicadas) ?>%; --bar:linear-gradient(90deg,#6ff2b4,#b7ffd8)"></i></div>
-    </article>
-</section>
 
-<section class="panel" style="--d:.3s">
     <div class="panel-head">
         <h2 class="panel-title">Ofertas registradas</h2>
         <span class="panel-meta"><?= count($rows) ?> en registro</span>

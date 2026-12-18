@@ -252,6 +252,30 @@ Proyecto personal para automatización propia. Código abierto para adaptar a tu
 
 ---
 
+## Cambios UI recientes (commit 24517e9 / origin/main)
+
+### `editar.php`
+- ✅ Eliminado: "Autopub // Gestión de oferta" (eyebrow vacío)
+- ✅ Eliminado: botón "← Volver al listado" del header
+- ✅ Título "Oferta #15" reducido visualmente con clase `.title-sm`
+- ✅ Tabs horizontales reemplazando acordeones verticales (6 tabs: Imagen original, Datos de la oferta, Artículo para el blog, Facebook, Instagram, LinkedIn); contenedor con `overflow-x: auto` para scroll si excede el ancho
+- ✅ En tabs de contenido (blog y redes): botón "Generar texto con IA" → **"Generar otro texto con IA"**
+- ✅ En todos los tabs excepto "Imagen original" y "Datos de la oferta": botón **"Guardar cambios"** (`guardar_datos`)
+- ✅ Mensajes de éxito/error ahora como **modal/popup emergente** con ícono y botón "Aceptar" (elemento `#msg-modal` en el HTML)
+
+### `subir.php`
+- ✅ Nuevo checkbox: **"¿Se trata de una empresa conocida en el medio?"** (campo `empresa_conocida`)
+- ✅ Botón renombrado: **"Procesar con IA"** (era "Extraer datos con IA →")
+- ✅ Lógica: tras extraer exitosamente, el sistema **genera automáticamente** todos los textos (artículo blog + 3 copias de redes) con una sola llamada IA (`redactarContenido`), guarda la publicación y genera las 4 imágenes (portada + sociales)
+
+### `clases/Ui.php`
+- ✅ `ui_start()` acepta 7º parámetro `$titleClass` para reducir tamaño del `<h1>`
+
+### `assets/app.css`
+- ✅ Estilos de tabs horizontales, `.title-sm`, modal/popup y scrollbar personalizado
+
+---
+
 ## Soporte
 
 Si tenés problemas en la instalación:
