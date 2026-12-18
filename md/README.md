@@ -21,7 +21,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 
 ```
 /public_html/                # Raíz web (subir al hosting)
-├── index.php                # Panel principal: ofertas registradas (Ver / Eliminar)
+├── index.php                # Panel principal: ofertas registradas (filtros, orden, selección múltiple, Ver / Eliminar)
 ├── subir.php                # Subir captura + fuente → OpenRouter → redirige a editar.php
 ├── editar.php               # Gestión de la oferta: datos, blog, Facebook, Instagram y LinkedIn
 ├── generar.php              # (Legacy) generación conjunta; la UI usa editar.php
@@ -57,13 +57,13 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 ## Flujo de trabajo completo
 
 1. **Subir foto + fuente** (`subir.php`) → formulario único: captura de imagen (JPG/PNG/WEBP) y fuente (texto libre), ambos obligatorios → OpenRouter Vision extrae los datos → se guarda en MySQL (`ofertas_laborales`, estado `extraido`) → redirige a `editar.php?oferta_id=<id>`.
-2. **Gestionar oferta** (`editar.php`) → secciones: Imagen original, Datos de la oferta (editables y guardables), Artículo para el blog, Artículo para Facebook, Artículo para Instagram y Artículo para LinkedIn.
+2. **Gestionar oferta** (`editar.php`) → secciones en acordeón colapsable (Imagen original, Datos de la oferta, Artículo para el blog, Artículo para Facebook, Artículo para Instagram y Artículo para LinkedIn). Todos los campos generados son editables y se guardan al usar **Guardar datos**, **Publicar** o **Reintentar obtener URL** (no se pisan al volver a generar con IA).
 3. **Generar por canal** → cada sección tiene su botón **Generar texto con IA** (toma como base los datos de la oferta):
-   - Blog: título SEO, resumen SEO, etiquetas, bloque HTML, vista previa HTML e imagen de portada.
+   - Blog: imagen de portada arriba de Título SEO; luego resumen SEO, etiquetas y el bloque de código HTML y vista previa HTML en dos columnas.
    - Redes: descripción/copy (con enlace al blog, sin contacto ni postulación) e imagen de la plataforma.
 4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
 5. **Publicar en redes** → botones "Publicar en Facebook / Instagram / Linkedin" marcan la pieza como publicada; incluye "Copiar texto" y "Descargar imagen" para publicar manualmente. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
-6. **Eliminar oferta** → desde `index.php` (botón Eliminar) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
+6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), orden ascendente/descendente por columna y selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
 
 ---
 
