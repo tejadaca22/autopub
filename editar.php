@@ -696,18 +696,17 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
                 </div>
                 <div class="img-frame img-original">
-                            <?php if ($imagenOriginalExiste): ?>
-                                <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
-                            <?php else: ?>
-                                <div class="media-empty">Imagen no disponible</div>
-                            <?php endif; ?>
-                        </div>
-                        <div class="img-caption">
-                            <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
-                            <span>#<?= h($oferta['id']) ?></span>
-                        </div>
-                    </div>
+                    <?php if ($imagenOriginalExiste): ?>
+                        <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
+                    <?php else: ?>
+                        <div class="media-empty">Imagen no disponible</div>
+                    <?php endif; ?>
                 </div>
+                <div class="img-caption">
+                    <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
+                    <span>#<?= h($oferta['id']) ?></span>
+                </div>
+            </div>
 
             <!-- ================= DATOS DE LA OFERTA ================= -->
             <div class="tab-panel" id="panel-datos">
@@ -759,36 +758,36 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     </div>
                 </div>
 
-                        <div class="field">
-                            <label class="label" for="descripcion">Descripción</label>
-                            <textarea id="descripcion" name="descripcion"><?= h($oferta['descripcion'] ?? '') ?></textarea>
-                        </div>
+                <div class="field">
+                    <label class="label" for="descripcion">Descripción</label>
+                    <textarea id="descripcion" name="descripcion"><?= h($oferta['descripcion'] ?? '') ?></textarea>
+                </div>
 
-                        <div class="field">
-                            <label class="label" for="tareas">Tareas</label>
-                            <textarea id="tareas" name="tareas"><?= h($oferta['tareas'] ?? '') ?></textarea>
-                        </div>
+                <div class="field">
+                    <label class="label" for="tareas">Tareas</label>
+                    <textarea id="tareas" name="tareas"><?= h($oferta['tareas'] ?? '') ?></textarea>
+                </div>
 
-                        <div class="field">
-                            <label class="label" for="requisitos">Requisitos</label>
-                            <textarea id="requisitos" name="requisitos"><?= h($oferta['requisitos'] ?? '') ?></textarea>
-                        </div>
+                <div class="field">
+                    <label class="label" for="requisitos">Requisitos</label>
+                    <textarea id="requisitos" name="requisitos"><?= h($oferta['requisitos'] ?? '') ?></textarea>
+                </div>
 
-                        <div class="field">
-                            <label class="label" for="info_extra">Información extra</label>
-                            <textarea id="info_extra" name="info_extra"><?= h($oferta['info_extra'] ?? '') ?></textarea>
-                        </div>
+                <div class="field">
+                    <label class="label" for="info_extra">Información extra</label>
+                    <textarea id="info_extra" name="info_extra"><?= h($oferta['info_extra'] ?? '') ?></textarea>
+                </div>
 
-                        <div class="field">
-                            <label class="label" for="como_postularse">Cómo postularse</label>
-                            <textarea id="como_postularse" name="como_postularse"><?= h($oferta['como_postularse'] ?? '') ?></textarea>
-                            <p class="hint">Este dato se publica SOLO en el blog. NO se muestra en redes sociales.</p>
-                        </div>
+                <div class="field">
+                    <label class="label" for="como_postularse">Cómo postularse</label>
+                    <textarea id="como_postularse" name="como_postularse"><?= h($oferta['como_postularse'] ?? '') ?></textarea>
+                    <p class="hint">Este dato se publica SOLO en el blog. NO se muestra en redes sociales.</p>
+                </div>
 
-                        <div class="form-actions">
-                            <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
-                        </div>
-                        <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
+                <div class="form-actions">
+                    <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
+                </div>
+                <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
             </div>
 
             <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
@@ -880,7 +879,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                         <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar otro texto con IA».</p>
                     <?php endif; ?>
                 </div>
-            </div>
 
             <!-- ================= REDES SOCIALES ================= -->
             <?php foreach ($ordenRedes as $i => $red): ?>

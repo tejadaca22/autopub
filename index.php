@@ -169,7 +169,7 @@ ui_start(
     <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>"><?= h($mensaje) ?></div>
 <?php endif; ?>
 
-
+<section class="panel">
     <div class="panel-head">
         <h2 class="panel-title">Ofertas registradas</h2>
         <span class="panel-meta"><?= count($rows) ?> en registro</span>
