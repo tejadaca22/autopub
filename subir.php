@@ -207,11 +207,11 @@ ui_start(
         <div class="field" style="width:100%; margin-bottom:0;">
             <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
                 <input type="checkbox" name="empresa_conocida" value="1" style="width:auto; margin:0;">
-                ¿Se trata de una empresa conocida en el medio?
+                Empresa conocida en el medio
             </label>
             <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
                 <input type="checkbox" name="aviso_pago" value="1" style="width:auto; margin:0;">
-                ¿Se trata de un aviso pago?
+                Aviso pago
             </label>
         </div>
 

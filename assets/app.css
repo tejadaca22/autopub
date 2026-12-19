@@ -1177,7 +1177,7 @@ textarea::placeholder { color: var(--dim); }
 
 .tab-panels .tab-panel {
   display: none;
-  margin: 0;
+  margin: 22px 0 0;
   padding: 24px 26px 26px;
   border: 1px solid rgba(120, 200, 235, .18);
   border-radius: 18px;
@@ -1243,6 +1243,49 @@ textarea::placeholder { color: var(--dim); }
 .tab-panels .tab-panel textarea:focus {
   border-color: rgba(60, 230, 200, .7);
   background: rgba(4, 9, 14, .96);
+}
+
+/* ---------- Datos de la oferta: imagen original + formulario en 2 columnas ---------- */
+.datos-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 26px 30px;
+  align-items: start;
+}
+.datos-media {
+  position: sticky;
+  top: 20px;
+  align-self: start;
+}
+.datos-media-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.datos-media-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: .92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.datos-media-title::before {
+  content: "";
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--accent), rgba(60, 230, 200, .15));
+}
+.datos-form { min-width: 0; }
+
+@media (max-width: 900px) {
+  .datos-layout { grid-template-columns: 1fr; gap: 22px; }
+  .datos-media { position: static; }
 }
 
 /* Título más pequeño en editar */

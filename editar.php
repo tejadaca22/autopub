@@ -680,8 +680,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 
     <div class="tabs-wrap">
         <nav class="tabs" role="tablist" aria-label="Secciones de la oferta">
-            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="imagen">Imagen original</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="datos">Datos de la oferta</button>
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="datos">Datos de la oferta</button>
             <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="blog">Artículo para el blog</button>
             <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="facebook">Artículo para Facebook</button>
             <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="instagram">Artículo para Instagram</button>
@@ -689,33 +688,34 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
         </nav>
 
         <div class="tab-panels">
-            <!-- ================= IMAGEN ORIGINAL ================= -->
-            <div class="tab-panel active" id="panel-imagen">
-                <div class="panel-head">
-                    <h2 class="panel-title">Imagen original</h2>
-                    <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
-                </div>
-                <div class="img-frame img-original">
-                    <?php if ($imagenOriginalExiste): ?>
-                        <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
-                    <?php else: ?>
-                        <div class="media-empty">Imagen no disponible</div>
-                    <?php endif; ?>
-                </div>
-                <div class="img-caption">
-                    <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
-                    <span>#<?= h($oferta['id']) ?></span>
-                </div>
-            </div>
-
-            <!-- ================= DATOS DE LA OFERTA ================= -->
-            <div class="tab-panel" id="panel-datos">
+            <!-- ================= DATOS DE LA OFERTA (incluye imagen original) ================= -->
+            <div class="tab-panel active" id="panel-datos">
                 <div class="panel-head">
                     <h2 class="panel-title">Datos de la oferta</h2>
                     <span class="panel-meta">Revisión humana</span>
                 </div>
 
-                <div class="grid-2">
+                <div class="datos-layout">
+                    <aside class="datos-media">
+                        <div class="datos-media-head">
+                            <h3 class="datos-media-title">Imagen original</h3>
+                            <span class="panel-meta">#<?= h($oferta['id']) ?> · <?= h((string)($oferta['estado'] ?? 'extraido')) ?></span>
+                        </div>
+                        <div class="img-frame img-original">
+                            <?php if ($imagenOriginalExiste): ?>
+                                <img src="<?= h(editar_url_archivo($imagenOriginalRuta)) ?>" alt="Foto de la oferta" loading="lazy">
+                            <?php else: ?>
+                                <div class="media-empty">Imagen no disponible</div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="img-caption">
+                            <span><?= ui_badge((string)($oferta['estado'] ?? 'extraido')) ?></span>
+                            <span>#<?= h($oferta['id']) ?></span>
+                        </div>
+                    </aside>
+
+                    <div class="datos-form">
+                        <div class="grid-2">
                     <div class="field">
                         <label class="label" for="titulo_puesto">Puesto <span class="req">Obligatorio</span></label>
                         <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
@@ -727,13 +727,13 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     <div class="field">
                         <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
                             <input type="checkbox" name="empresa_conocida" value="1" style="width:auto; margin:0;" <?= !empty($oferta['empresa_conocida']) ? 'checked' : '' ?>>
-                            ¿Se trata de una empresa conocida en el medio?
+                            Empresa conocida en el medio
                         </label>
                     </div>
                     <div class="field">
                         <label class="label" style="display:flex; align-items:center; gap:8px; font-weight:500; color:var(--text);">
                             <input type="checkbox" name="aviso_pago" value="1" style="width:auto; margin:0;" <?= !empty($oferta['aviso_pago']) ? 'checked' : '' ?>>
-                            ¿Se trata de un aviso pago?
+                            Aviso pago
                         </label>
                     </div>
                 </div>
@@ -788,6 +788,8 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
                 </div>
                 <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
+                    </div>
+                </div>
             </div>
 
             <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
