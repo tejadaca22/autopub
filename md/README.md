@@ -276,6 +276,31 @@ Proyecto personal para automatización propia. Código abierto para adaptar a tu
 
 ---
 
+## Cambios UI recientes (commit 1a38736 / origin/main)
+
+### `editar.php` — `Datos de la oferta` (pestaña única, diseño en 2 columnas)
+- ✅ Fusionadas las pestañas "Imagen original" y "Datos de la oferta" en una sola: **"Datos de la oferta"** (activa por defecto).
+- ✅ Nuevo diseño `.datos-layout` en 2 columnas: columna izquierda `.datos-media` (imagen original fija con `position: sticky`, título con badge y caption) y columna derecha `.datos-form` (todos los campos del formulario).
+- ✅ En escritorio la columna de imagen se queda visible mientras se scrollea el formulario.
+- ✅ En pantallas ≤900px colapsa a 1 columna (`.datos-media` pasa a `position: static`).
+- ✅ Eliminado el panel `panel-imagen` separado y su botón de pestaña; `showTab()` sigue funcionando con blog, Facebook, Instagram y LinkedIn.
+
+### `subir.php` y `editar.php` — labels de checkboxes
+- ✅ "¿Se trata de una empresa conocida en el medio?" → **"Empresa conocida en el medio"** (campo `empresa_conocida`).
+- ✅ "¿Se trata de un aviso pago?" → **"Aviso pago"** (campo `aviso_pago`).
+- ✅ Actualizado en ambos archivos para mantener consistencia.
+
+### `assets/app.css`
+- ✅ `.tab-panels .tab-panel { margin: 22px 0 0; }` → gap de exactamente 22px entre la barra de pestañas y la tarjeta (colapsa con el `margin-bottom` del wrap, no se suma).
+- ✅ Nueva cuadrícula `.datos-layout`: `grid-template-columns: minmax(260px,340px) minmax(0,1fr)`, `gap: 26px 30px`, `align-items: start`.
+- ✅ `.datos-media` con `position: sticky; top: 20px` (estático en ≤900px).
+- ✅ `.datos-media-head`, `.datos-media-title`, `.datos-form { min-width: 0 }`.
+- ✅ Media query `@media (max-width: 900px)` que apila las columnas.
+
+Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; probado en `editar.php?oferta_id=20` y `subir.php` de producción (`autopub.empleosalta12.ar`) y en mock local.
+
+---
+
 ## Cambios realizados (documentación de cambios en producción)
 
 ### `index.php` (https://autopub.empleosalta12.ar/index.php)
