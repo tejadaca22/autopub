@@ -1,0 +1,267 @@
+<?php
+// ============================================
+// Autopub - Administración · Prompts de IA
+// Un prompt editable por canal: Blog, Facebook, Instagram y LinkedIn.
+// ============================================
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/Ajustes.php';
+require_once __DIR__ . '/clases/Ui.php';
+
+$mensaje = '';
+$tipoMensaje = '';
+$canales = AJUSTES_CANALES;
+$canalActivo = 'blog';
+
+if (isset($_GET['canal']) && is_string($_GET['canal']) && isset($canales[$_GET['canal']])) {
+    $canalActivo = $_GET['canal'];
+}
+
+// ------------------------------------------------------------------
+// Acciones POST (guardar / restaurar)
+// ------------------------------------------------------------------
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $accion = (string)($_POST['accion'] ?? '');
+    $canal = (string)($_POST['canal'] ?? '');
+
+    if (!isset($canales[$canal])) {
+        $mensaje = 'El canal indicado no es válido.';
+        $tipoMensaje = 'error';
+    } else {
+        $canalActivo = $canal;
+
+        try {
+            if ($accion === 'guardar') {
+                $prompt = trim((string)($_POST['prompt'] ?? ''));
+                if ($prompt === '') {
+                    $mensaje = 'El prompt no puede quedar vacío. Si querés volver al original, usá «Restaurar predeterminado».';
+                    $tipoMensaje = 'error';
+                } else {
+                    ajustes_set(ajustes_clave_prompt($canal), $prompt);
+                    logEvent('admin_prompt', "Prompt de {$canales[$canal]} actualizado");
+                    header('Location: admin-prompts.php?msg=guardado&canal=' . urlencode($canal));
+                    exit;
+                }
+            } elseif ($accion === 'restaurar') {
+                ajustes_delete(ajustes_clave_prompt($canal));
+                logEvent('admin_prompt', "Prompt de {$canales[$canal]} restaurado al predeterminado");
+                header('Location: admin-prompts.php?msg=restaurado&canal=' . urlencode($canal));
+                exit;
+            } else {
+                $mensaje = 'Acción no reconocida.';
+                $tipoMensaje = 'error';
+            }
+        } catch (Throwable $e) {
+            $mensaje = 'No se pudo guardar el prompt: ' . $e->getMessage();
+            $tipoMensaje = 'error';
+        }
+    }
+}
+
+// Mensajes flash
+if (isset($_GET['msg'])) {
+    if ($_GET['msg'] === 'guardado') {
+        $mensaje = 'Prompt guardado. La IA lo usará en la próxima generación de ese canal.';
+        $tipoMensaje = 'exito';
+    } elseif ($_GET['msg'] === 'restaurado') {
+        $mensaje = 'Prompt restaurado al texto predeterminado del sistema.';
+        $tipoMensaje = 'exito';
+    }
+}
+
+// Estado de la tabla de configuración
+$dbOk = true;
+$dbError = '';
+try {
+    ajustes_tabla_asegurar();
+} catch (Throwable $e) {
+    $dbOk = false;
+    $dbError = $e->getMessage();
+}
+
+// Oferta de ejemplo para la vista previa del prompt final
+$ofertaDemo = [
+    'titulo_puesto'    => 'Auxiliar de Producción',
+    'empresa'          => 'Sofía',
+    'localidad'        => 'General Güemes, Salta',
+    'descripcion'      => 'Sofía busca un Auxiliar de Producción para sumarse a su equipo en la planta de General Güemes.',
+    'tareas'           => "Asistir al Gestor de Fábrica en la coordinación de producción.\nVerificar el cumplimiento de las normas de BPM.",
+    'requisitos'       => "Estudiante avanzado o graduado en Ingeniería Industrial o carreras afines.\nDisponibilidad para trabajar de forma presencial.",
+    'info_extra'       => 'Jornada completa. Beneficios de convenio.',
+    'como_postularse'  => 'Enviá tu CV a avicolasofia21@gmail.com con el asunto: Aux. Producción',
+    'fuente'           => 'https://www.linkedin.com/feed/',
+    'empresa_conocida' => 1,
+    'aviso_pago'       => 0,
+    'fecha_publicacion'   => '2026-12-22',
+    'horario_publicacion' => '09:00',
+];
+
+ui_start(
+    'Autopub · Prompts de IA',
+    'admin-prompts',
+    'Administración',
+    'Prompts de IA',
+    'Definí cómo redacta la IA cada canal. Podés usar los placeholders para insertar los datos de la oferta.',
+    '<a href="admin-api.php" class="btn btn-sm">APIs de IA</a>',
+    'title-sm'
+);
+?>
+
+<?php if ($mensaje): ?>
+    <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>"><?= h($mensaje) ?></div>
+<?php endif; ?>
+
+<?php if (!$dbOk): ?>
+    <div class="alert error">
+        No se pudo preparar la tabla de configuración: <?= h($dbError) ?>
+        <br>Ejecutá este SQL en phpMyAdmin y recargá la página:
+        <pre class="sql-box">CREATE TABLE IF NOT EXISTS `configuracion` (
+  `clave` VARCHAR(100) NOT NULL,
+  `valor` LONGTEXT DEFAULT NULL,
+  `actualizado_en` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`clave`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;</pre>
+    </div>
+<?php endif; ?>
+
+<div class="tabs-wrap">
+    <div class="tabs" role="tablist" aria-label="Prompts por canal">
+        <?php foreach ($canales as $canal => $label): ?>
+            <button type="button"
+                class="tab-btn<?= $canalActivo === $canal ? ' active' : '' ?>"
+                data-tab="<?= h($canal) ?>"
+                role="tab"
+                aria-selected="<?= $canalActivo === $canal ? 'true' : 'false' ?>"
+                aria-controls="panel-<?= h($canal) ?>">
+                <?= h($label) ?>
+            </button>
+        <?php endforeach; ?>
+    </div>
+</div>
+
+<div class="tab-panels">
+    <?php foreach ($canales as $canal => $label): ?>
+        <?php
+        $prompt = ajustes_prompt($canal);
+        $esPersonalizado = ajustes_prompt_personalizado($canal);
+        $actualizado = $esPersonalizado ? ajustes_actualizado_en(ajustes_clave_prompt($canal)) : '';
+        $promptFinal = ajustes_prompt_completo($canal, $ofertaDemo, '[ENLACE_AL_BLOG]');
+        ?>
+        <section class="tab-panel<?= $canalActivo === $canal ? ' active' : '' ?>" id="panel-<?= h($canal) ?>" role="tabpanel">
+            <div class="panel-head">
+                <h2 class="panel-title">Prompt · <?= h($label) ?></h2>
+                <span class="panel-meta">
+                    <?php if ($esPersonalizado): ?>
+                        Personalizado<?= $actualizado !== '' ? ' · ' . h(date('d/m/Y H:i', strtotime($actualizado))) : '' ?>
+                    <?php else: ?>
+                        Predeterminado
+                    <?php endif; ?>
+                </span>
+            </div>
+
+            <p class="panel-lead">
+                Escribí libremente las instrucciones, el tono y el formato para <strong><?= h($label) ?></strong>.
+                Usá los placeholders para insertar datos de la oferta donde los necesites.
+                El sistema agrega automáticamente, al final, el bloque de datos y el formato JSON de respuesta:
+                eso no se edita acá y garantiza que la generación no se rompa.
+            </p>
+
+            <form method="post" action="admin-prompts.php" class="prompt-form">
+                <input type="hidden" name="canal" value="<?= h($canal) ?>">
+
+                <div class="field">
+                    <label class="label" for="prompt-<?= h($canal) ?>">Instrucciones para la IA</label>
+
+                    <div class="ph-chips" data-target="prompt-<?= h($canal) ?>">
+                        <span class="ph-label">Insertar:</span>
+                        <?php foreach (ajustes_placeholders() as $placeholder => $descripcion): ?>
+                            <button type="button" class="ph-chip" data-ph="<?= h($placeholder) ?>" title="<?= h($descripcion) ?>">
+                                <?= h($placeholder) ?>
+                            </button>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <textarea class="input code-area prompt-area"
+                        id="prompt-<?= h($canal) ?>"
+                        name="prompt"
+                        rows="22"
+                        spellcheck="false"><?= h($prompt) ?></textarea>
+
+                    <p class="hint">
+                        Los placeholders se reemplazan con los datos reales de cada oferta al momento de generar.
+                        Si borrás un placeholder, la IA igual recibe los datos en el bloque automático del final.
+                    </p>
+                </div>
+
+                <details class="prompt-preview">
+                    <summary>Ver el prompt final que recibe la IA (con datos de ejemplo)</summary>
+                    <pre><?= h($promptFinal) ?></pre>
+                </details>
+
+                <div class="form-actions">
+                    <button type="submit" name="accion" value="guardar" class="btn btn-primary"<?= $dbOk ? '' : ' disabled' ?>>
+                        Guardar prompt
+                    </button>
+                    <button type="submit" name="accion" value="restaurar" class="btn"<?= $dbOk ? '' : ' disabled' ?>
+                        onclick="return confirm('¿Restaurar el prompt de <?= h($label) ?> al texto predeterminado? Se perderán los cambios guardados.');">
+                        Restaurar predeterminado
+                    </button>
+                </div>
+            </form>
+        </section>
+    <?php endforeach; ?>
+</div>
+
+<script>
+(function () {
+    var botones = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
+    var paneles = Array.prototype.slice.call(document.querySelectorAll('.tab-panel'));
+
+    function mostrar(canal) {
+        botones.forEach(function (b) {
+            var activo = b.dataset.tab === canal;
+            b.classList.toggle('active', activo);
+            b.setAttribute('aria-selected', activo ? 'true' : 'false');
+        });
+        paneles.forEach(function (p) {
+            p.classList.toggle('active', p.id === 'panel-' + canal);
+        });
+    }
+
+    botones.forEach(function (b) {
+        b.addEventListener('click', function () {
+            mostrar(b.dataset.tab);
+            if (window.history && window.history.replaceState) {
+                var url = new URL(window.location.href);
+                url.searchParams.set('canal', b.dataset.tab);
+                window.history.replaceState({}, '', url);
+            }
+        });
+    });
+
+    // Insertar placeholder en la posición del cursor
+    Array.prototype.slice.call(document.querySelectorAll('.ph-chips')).forEach(function (grupo) {
+        var textarea = document.getElementById(grupo.dataset.target);
+        if (!textarea) return;
+
+        grupo.addEventListener('click', function (ev) {
+            var chip = ev.target.closest('.ph-chip');
+            if (!chip) return;
+            ev.preventDefault();
+
+            var ph = chip.dataset.ph || '';
+            var inicio = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+            var fin = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : inicio;
+
+            textarea.value = textarea.value.slice(0, inicio) + ph + textarea.value.slice(fin);
+            textarea.focus();
+            var pos = inicio + ph.length;
+            textarea.setSelectionRange(pos, pos);
+        });
+    });
+})();
+</script>
+
+<?php ui_end(); ?>

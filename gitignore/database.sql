@@ -84,6 +84,18 @@ CREATE TABLE IF NOT EXISTS `log_ejecucion` (
     KEY `idx_fecha` (`fecha`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -----------------------------------------------------
+-- Tabla: configuracion
+-- Ajustes administrables: prompts de IA por canal y API Keys.
+-- La aplicación también la crea automáticamente si no existe.
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `configuracion` (
+    `clave` VARCHAR(100) NOT NULL,
+    `valor` LONGTEXT DEFAULT NULL,
+    `actualizado_en` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`clave`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================
 -- Fin del esquema
 -- ============================================

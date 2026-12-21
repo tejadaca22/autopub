@@ -14,6 +14,9 @@ $mensaje = '';
 $tipoMensaje = '';
 $fuenteValor = '';
 
+// La generación hace una llamada de IA por canal (blog + 3 redes): ampliamos el límite.
+@set_time_limit(180);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fuenteValor = trim((string)($_POST['fuente'] ?? ''));
     $archivo = $_FILES['imagen'] ?? null;
@@ -100,19 +103,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         // ---------- GENERAR TODOS LOS TEXTOS CON IA (blog + 3 redes) ----------
                         try {
                             $ofertaIa = array_merge($datosExtraidos, [
-                                'fuente' => $fuenteGuardar,
-                                'imagen_original' => $nombreArchivo,
+                                'fuente'              => $fuenteGuardar,
+                                'imagen_original'     => $nombreArchivo,
+                                'empresa_conocida'    => $empresaConocida,
+                                'aviso_pago'          => $avisoPago,
+                                'fecha_publicacion'   => $fechaPublicacion,
+                                'horario_publicacion' => $horarioPublicacion,
                             ]);
                             $cliente = new OpenRouterClient();
-                            $resultadoIA = $cliente->redactarContenido($ofertaIa, '[ENLACE_AL_BLOG]');
+                            // Una llamada por canal: respeta el prompt configurado en Administración.
+                            $resultadoIA = $cliente->redactarTodo($ofertaIa, '[ENLACE_AL_BLOG]');
 
                             if ($resultadoIA['success']) {
-                                $datosIA = is_array($resultadoIA['data']) ? $resultadoIA['data'] : [];
+                                $paquete = is_array($resultadoIA['data'] ?? null) ? $resultadoIA['data'] : [];
+                                $datosIA = is_array($paquete['blog'] ?? null) ? $paquete['blog'] : [];
+                                $copiasRedes = is_array($paquete['redes'] ?? null) ? $paquete['redes'] : [];
+
                                 $tituloSeo = trim((string)($datosIA['titulo_seo'] ?? ''));
                                 $resumenSeo = trim((string)($datosIA['resumen_seo'] ?? ''));
                                 $etiquetas = trim((string)($datosIA['etiquetas'] ?? ''));
                                 $contenidoHtml = trim((string)($datosIA['contenido_html'] ?? ''));
-                                $copiaRedes = trim((string)($datosIA['copia_redes'] ?? ''));
 
                                 if ($tituloSeo !== '' && $contenidoHtml !== '') {
                                     $pdo->prepare("
@@ -122,8 +132,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     ")->execute([$ofertaId, $tituloSeo, $resumenSeo, $etiquetas, $contenidoHtml]);
 
                                     $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ?")->execute([$ofertaId]);
-                                    $copiaBase = $copiaRedes !== '' ? $copiaRedes : '[ENLACE_AL_BLOG]';
                                     foreach (['facebook', 'instagram', 'linkedin'] as $plataforma) {
+                                        $copia = trim((string)($copiasRedes[$plataforma] ?? ''));
+                                        if ($copia === '') {
+                                            $copia = '[ENLACE_AL_BLOG]';
+                                        }
                                         $pdo->prepare("
                                             INSERT INTO piezas_redes_sociales
                                             (oferta_id, plataforma, archivo_imagen, texto_copia, estado)
@@ -132,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                             $ofertaId,
                                             $plataforma,
                                             $ofertaId . '_' . $plataforma . '.jpg',
-                                            $copiaBase,
+                                            $copia,
                                         ]);
                                     }
 
@@ -145,7 +158,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     // GenerarTodas() queda habilitado en editar.php para control manual.
 
                                     $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                                        ->execute(['generar_todo', "Oferta #$ofertaId: textos generados con IA desde subir.php (sin imágenes)"]);
+                                        ->execute(['generar_todo', "Oferta #$ofertaId: textos generados con IA desde subir.php (blog + 3 redes, sin imágenes)"]);
+
+                                    if (!empty($resultadoIA['errores'])) {
+                                        $fallos = [];
+                                        foreach ($resultadoIA['errores'] as $red => $detalleError) {
+                                            $fallos[] = $red . ': ' . $detalleError;
+                                        }
+                                        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                            ->execute(['generar_advertencia', "Oferta #$ofertaId: redes sin texto -> " . implode(' | ', $fallos)]);
+                                    }
                                 }
                             } else {
                                 $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")

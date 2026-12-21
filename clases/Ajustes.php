@@ -1,0 +1,503 @@
+<?php
+// ============================================
+// Autopub - Ajustes administrables
+// Prompts de IA por canal + API Keys, guardados en MySQL.
+// La tabla `configuracion` se crea sola en el primer uso.
+// ============================================
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config.php';
+
+const AJUSTES_CLAVE_API_TEXTO  = 'ia_api_key_texto';
+const AJUSTES_CLAVE_API_IMAGEN = 'ia_api_key_imagen';
+
+const AJUSTES_CANALES = [
+    'blog'      => 'Blog',
+    'facebook'  => 'Facebook',
+    'instagram' => 'Instagram',
+    'linkedin'  => 'LinkedIn',
+];
+
+/**
+ * Crea la tabla de configuración si no existe.
+ * Lanza PDOException si el usuario de BD no tiene permisos de CREATE TABLE.
+ */
+function ajustes_tabla_asegurar(): void
+{
+    static $ok = false;
+    static $errorPrevio = null;
+    if ($ok) {
+        return;
+    }
+    if ($errorPrevio !== null) {
+        throw $errorPrevio;
+    }
+
+    try {
+        db()->exec("
+            CREATE TABLE IF NOT EXISTS `configuracion` (
+                `clave` VARCHAR(100) NOT NULL,
+                `valor` LONGTEXT DEFAULT NULL,
+                `actualizado_en` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`clave`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+        $ok = true;
+    } catch (Throwable $e) {
+        $errorPrevio = $e;
+        throw $e;
+    }
+}
+
+function ajustes_get(string $clave, string $default = ''): string
+{
+    try {
+        ajustes_tabla_asegurar();
+        $stmt = db()->prepare("SELECT valor FROM configuracion WHERE clave = ? LIMIT 1");
+        $stmt->execute([$clave]);
+        $valor = $stmt->fetchColumn();
+        if ($valor === false || $valor === null) {
+            return $default;
+        }
+        return (string)$valor;
+    } catch (Throwable $e) {
+        return $default;
+    }
+}
+
+function ajustes_set(string $clave, string $valor): void
+{
+    ajustes_tabla_asegurar();
+    $stmt = db()->prepare("
+        INSERT INTO configuracion (clave, valor)
+        VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado_en = NOW()
+    ");
+    $stmt->execute([$clave, $valor]);
+}
+
+function ajustes_delete(string $clave): void
+{
+    ajustes_tabla_asegurar();
+    db()->prepare("DELETE FROM configuracion WHERE clave = ?")->execute([$clave]);
+}
+
+function ajustes_actualizado_en(string $clave): string
+{
+    try {
+        ajustes_tabla_asegurar();
+        $stmt = db()->prepare("SELECT actualizado_en FROM configuracion WHERE clave = ? LIMIT 1");
+        $stmt->execute([$clave]);
+        $valor = $stmt->fetchColumn();
+        return $valor === false ? '' : (string)$valor;
+    } catch (Throwable $e) {
+        return '';
+    }
+}
+
+// ------------------------------------------------------------------
+// Prompts por canal
+// ------------------------------------------------------------------
+
+function ajustes_clave_prompt(string $canal): string
+{
+    return 'prompt_' . $canal;
+}
+
+function ajustes_prompt_default(string $canal): string
+{
+    return match ($canal) {
+        'facebook'  => ajustes_prompt_default_facebook(),
+        'instagram' => ajustes_prompt_default_instagram(),
+        'linkedin'  => ajustes_prompt_default_linkedin(),
+        default     => ajustes_prompt_default_blog(),
+    };
+}
+
+/**
+ * Prompt guardado por el administrador. Si no hay nada guardado, usa el predeterminado.
+ */
+function ajustes_prompt(string $canal): string
+{
+    $guardado = trim(ajustes_get(ajustes_clave_prompt($canal)));
+    return $guardado !== '' ? $guardado : ajustes_prompt_default($canal);
+}
+
+function ajustes_prompt_personalizado(string $canal): bool
+{
+    return trim(ajustes_get(ajustes_clave_prompt($canal))) !== '';
+}
+
+/**
+ * Placeholders disponibles en los prompts (clave => descripción).
+ *
+ * @return array<string, string>
+ */
+function ajustes_placeholders(): array
+{
+    return [
+        '{{empresa}}'             => 'Empresa',
+        '{{puesto}}'              => 'Puesto o cargo',
+        '{{localidad}}'           => 'Localidad',
+        '{{localidad_mayusculas}}' => 'Localidad en MAYÚSCULAS',
+        '{{descripcion}}'         => 'Descripción',
+        '{{tareas}}'              => 'Tareas',
+        '{{requisitos}}'          => 'Requisitos',
+        '{{info_extra}}'          => 'Información extra',
+        '{{como_postularse}}'     => 'Cómo postularse',
+        '{{fuente}}'              => 'Fuente',
+        '{{url_blog}}'            => 'Enlace al blog',
+        '{{plataforma}}'          => 'Nombre de la red social',
+        '{{empresa_conocida}}'    => 'Empresa conocida en el medio (Sí/No)',
+        '{{aviso_pago}}'          => 'Aviso pago (Sí/No)',
+        '{{fecha_publicacion}}'   => 'Fecha de publicación',
+        '{{horario_publicacion}}' => 'Horario de publicación',
+    ];
+}
+
+/**
+ * Reemplaza los placeholders de un prompt con los datos de una oferta.
+ */
+function ajustes_render_prompt(string $plantilla, array $oferta, string $canal, string $urlBlog = ''): string
+{
+    $valores = ajustes_valores_prompt($oferta, $canal, $urlBlog);
+    return strtr($plantilla, $valores);
+}
+
+/**
+ * @return array<string, string>
+ */
+function ajustes_valores_prompt(array $oferta, string $canal, string $urlBlog = ''): array
+{
+    $localidad = trim((string)($oferta['localidad'] ?? ''));
+    $localidadMayus = function_exists('mb_strtoupper')
+        ? mb_strtoupper($localidad, 'UTF-8')
+        : strtoupper($localidad);
+
+    $url = trim($urlBlog) !== '' ? trim($urlBlog) : '[ENLACE_AL_BLOG]';
+    $plataforma = AJUSTES_CANALES[$canal] ?? ucfirst($canal);
+
+    $fecha = trim((string)($oferta['fecha_publicacion'] ?? ''));
+    $horario = trim((string)($oferta['horario_publicacion'] ?? ''));
+
+    return [
+        '{{empresa}}'              => trim((string)($oferta['empresa'] ?? '')),
+        '{{puesto}}'               => trim((string)($oferta['titulo_puesto'] ?? '')),
+        '{{localidad}}'            => $localidad,
+        '{{localidad_mayusculas}}' => $localidadMayus,
+        '{{descripcion}}'          => trim((string)($oferta['descripcion'] ?? '')),
+        '{{tareas}}'               => trim((string)($oferta['tareas'] ?? '')),
+        '{{requisitos}}'           => trim((string)($oferta['requisitos'] ?? '')),
+        '{{info_extra}}'           => trim((string)($oferta['info_extra'] ?? '')),
+        '{{como_postularse}}'      => trim((string)($oferta['como_postularse'] ?? '')),
+        '{{fuente}}'               => trim((string)($oferta['fuente'] ?? '')),
+        '{{url_blog}}'             => $url,
+        '{{plataforma}}'           => $plataforma,
+        '{{empresa_conocida}}'     => !empty($oferta['empresa_conocida']) ? 'Sí' : 'No',
+        '{{aviso_pago}}'           => !empty($oferta['aviso_pago']) ? 'Sí' : 'No',
+        '{{fecha_publicacion}}'    => $fecha !== '' ? $fecha : 'No especificada',
+        '{{horario_publicacion}}'  => $horario !== '' ? $horario : 'No especificado',
+    ];
+}
+
+/**
+ * Bloque de datos que se agrega SIEMPRE al final del prompt editable.
+ */
+function ajustes_bloque_datos(array $oferta, string $canal, string $urlBlog = ''): string
+{
+    $valor = static function ($dato, string $vacio = 'No especificado'): string {
+        $texto = trim((string)$dato);
+        return $texto !== '' ? $texto : $vacio;
+    };
+
+    $url = trim($urlBlog) !== '' ? trim($urlBlog) : '[ENLACE_AL_BLOG]';
+
+    $lineas = [
+        '===========================================',
+        'DATOS DE LA OFERTA (usá solo esta información, no inventes datos):',
+        '- Empresa: ' . $valor($oferta['empresa'] ?? '', 'No especificada'),
+        '- Puesto: ' . $valor($oferta['titulo_puesto'] ?? ''),
+        '- Localidad: ' . $valor($oferta['localidad'] ?? ''),
+        '- Descripción: ' . $valor($oferta['descripcion'] ?? ''),
+        '- Tareas: ' . $valor($oferta['tareas'] ?? ''),
+        '- Requisitos: ' . $valor($oferta['requisitos'] ?? ''),
+        '- Info extra: ' . $valor($oferta['info_extra'] ?? ''),
+        '- Cómo postularse: ' . $valor($oferta['como_postularse'] ?? ''),
+        '- Fuente: ' . $valor($oferta['fuente'] ?? ''),
+        '- Empresa conocida en el medio: ' . (!empty($oferta['empresa_conocida']) ? 'Sí' : 'No'),
+        '- Aviso pago: ' . (!empty($oferta['aviso_pago']) ? 'Sí' : 'No'),
+    ];
+
+    if ($canal !== 'blog') {
+        $lineas[] = '- Enlace al blog: ' . $url;
+    }
+
+    return implode("\n", $lineas);
+}
+
+/**
+ * Bloque técnico de respuesta. Se agrega siempre para que el sistema pueda
+ * interpretar la salida de la IA sin importar cómo se editó el prompt.
+ */
+function ajustes_bloque_respuesta(string $canal): string
+{
+    if ($canal === 'blog') {
+        return <<<'TXT'
+===========================================
+FORMATO DE RESPUESTA OBLIGATORIO:
+Respondé EXCLUSIVAMENTE un objeto JSON válido (sin markdown, sin texto antes ni después) con estas claves:
+{
+  "titulo_seo": "Título para SEO (máximo 60 caracteres)",
+  "resumen_seo": "Meta description (máximo 160 caracteres)",
+  "etiquetas": "etiqueta1, etiqueta2, etiqueta3, etiqueta4, etiqueta5",
+  "contenido_html": "HTML completo del artículo"
+}
+TXT;
+    }
+
+    return <<<'TXT'
+===========================================
+FORMATO DE RESPUESTA OBLIGATORIO:
+Respondé EXCLUSIVAMENTE un objeto JSON válido (sin markdown, sin texto antes ni después) con esta clave:
+{
+  "copia_redes": "Texto plano exacto para la publicación en la red social"
+}
+TXT;
+}
+
+/**
+ * Prompt final: instrucciones editables + datos + formato de respuesta.
+ */
+function ajustes_prompt_completo(string $canal, array $oferta, string $urlBlog = ''): string
+{
+    $instrucciones = ajustes_render_prompt(ajustes_prompt($canal), $oferta, $canal, $urlBlog);
+
+    return rtrim($instrucciones)
+        . "\n\n" . ajustes_bloque_datos($oferta, $canal, $urlBlog)
+        . "\n\n" . ajustes_bloque_respuesta($canal);
+}
+
+// ------------------------------------------------------------------
+// API Keys
+// ------------------------------------------------------------------
+
+/**
+ * Key efectiva para texto: la guardada en la BD o, si no hay, la del .env.
+ */
+function ajustes_api_texto(): string
+{
+    $guardada = trim(ajustes_get(AJUSTES_CLAVE_API_TEXTO));
+    if ($guardada !== '') {
+        return $guardada;
+    }
+    return trim((string)OPENROUTER_API_KEY);
+}
+
+function ajustes_api_texto_origen(): string
+{
+    if (trim(ajustes_get(AJUSTES_CLAVE_API_TEXTO)) !== '') {
+        return 'base de datos';
+    }
+    if (trim((string)OPENROUTER_API_KEY) !== '') {
+        return '.env';
+    }
+    return 'sin configurar';
+}
+
+/**
+ * Key para imágenes. Hoy no se usa (las imágenes se generan con PHP GD),
+ * queda guardada para la futura generación de imágenes por IA.
+ */
+function ajustes_api_imagen(): string
+{
+    return trim(ajustes_get(AJUSTES_CLAVE_API_IMAGEN));
+}
+
+function ajustes_mascarar(string $valor): string
+{
+    $valor = trim($valor);
+    $largo = strlen($valor);
+    if ($largo === 0) {
+        return '';
+    }
+    if ($largo <= 10) {
+        return str_repeat('•', $largo);
+    }
+    return substr($valor, 0, 7) . '…' . substr($valor, -4);
+}
+
+/**
+ * Prueba una API Key de texto contra OpenRouter (endpoint /key, sin costo).
+ *
+ * @return array{ok: bool, mensaje: string}
+ */
+function ajustes_probar_api_texto(string $apiKey): array
+{
+    $apiKey = trim($apiKey);
+    if ($apiKey === '') {
+        return ['ok' => false, 'mensaje' => 'No hay ninguna API Key para probar.'];
+    }
+
+    $ch = curl_init();
+    curl_setopt_array($ch, [
+        CURLOPT_URL            => rtrim(OPENROUTER_BASE_URL, '/') . '/key',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 20,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_HTTPHEADER     => [
+            'Authorization: Bearer ' . $apiKey,
+            'Content-Type: application/json',
+            'HTTP-Referer: ' . APP_URL,
+            'X-Title: Autopub Ofertas Laborales',
+        ],
+    ]);
+
+    $respuesta = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $errorCurl = curl_error($ch);
+    curl_close($ch);
+
+    if ($respuesta === false) {
+        return ['ok' => false, 'mensaje' => 'Error de conexión: ' . $errorCurl];
+    }
+
+    if ($httpCode === 401 || $httpCode === 403) {
+        return ['ok' => false, 'mensaje' => "La API Key fue rechazada (HTTP $httpCode)."];
+    }
+
+    if ($httpCode < 200 || $httpCode >= 300) {
+        return ['ok' => false, 'mensaje' => "OpenRouter respondió HTTP $httpCode: " . substr((string)$respuesta, 0, 300)];
+    }
+
+    $datos = json_decode((string)$respuesta, true);
+    $info = is_array($datos['data'] ?? null) ? $datos['data'] : [];
+    $etiqueta = trim((string)($info['label'] ?? ''));
+    $uso = $info['usage'] ?? null;
+    $limite = $info['limit'] ?? null;
+
+    $detalle = 'Clave válida.';
+    if ($etiqueta !== '') {
+        $detalle .= ' Etiqueta: ' . $etiqueta . '.';
+    }
+    if ($uso !== null) {
+        $detalle .= ' Uso: ' . (is_numeric($uso) ? number_format((float)$uso, 4, '.', '') : (string)$uso) . '.';
+    }
+    if ($limite !== null && $limite !== '') {
+        $detalle .= ' Límite: ' . (is_numeric($limite) ? number_format((float)$limite, 2, '.', '') : (string)$limite) . '.';
+    }
+
+    return ['ok' => true, 'mensaje' => $detalle];
+}
+
+// ------------------------------------------------------------------
+// Prompts predeterminados
+// ------------------------------------------------------------------
+
+function ajustes_prompt_default_blog(): string
+{
+    return <<<'TXT'
+Sos un redactor SEO especializado en ofertas laborales para blogs.
+Con los datos de la oferta, redactá el ARTÍCULO COMPLETO PARA EL BLOG en HTML.
+
+Estructura obligatoria, en este orden:
+1. <h1>Título del post</h1> — Formato: "{{empresa}} busca {{puesto}} en {{localidad}}: conocé cómo postularte aquí"
+2. <h2>Descripción</h2> + párrafo(s) narrativos sobre la empresa y el rol
+3. <h2>Puesto vacante</h2> + <p>Nombre exacto del puesto</p>
+4. <h2>Localidad</h2> + <p>Ciudad, provincia</p>
+5. <h2>Principales funciones</h2> + <ul><li>Cada función en su li (sin viñetas extra, solo el texto)</li></ul>
+6. <h2>Requisitos</h2> + <ul><li>Cada requisito en su li</li></ul>
+7. <h2>Cómo postularte</h2> + <p>Instrucciones exactas (email, link, etc.)</p>
+8. <h2>Fuente</h2> + <p><a href="URL" target="_blank" rel="noopener">URL</a></p>
+
+Reglas:
+- Usar SOLO etiquetas HTML permitidas: h1, h2, p, ul, li, a, strong, em
+- NO usar style, class, div, span, script, iframe, form
+- El título <h1> debe incluir empresa, puesto y localidad. Si la empresa está vacía, redactalo sin inventar empresa.
+- Las funciones y requisitos: cada ítem en su <li> SIN viñetas previas (•, -, *)
+- En "Fuente": si hay URL, poner enlace; si no, texto "No especificada"
+- Usá SOLO los datos provistos; NO inventes requisitos, tareas, contacto ni fechas.
+- Escribí en español neutro de Argentina.
+TXT;
+}
+
+function ajustes_prompt_default_facebook(): string
+{
+    return <<<'TXT'
+Sos redactor de contenido para Facebook especializado en ofertas laborales.
+Generá UNA publicación para Facebook usando SOLO los datos de la oferta.
+
+Formato esperado:
+🚨 ¡OPORTUNIDAD LABORAL EN {{localidad_mayusculas}}! 📍
+
+{{empresa}} busca un {{puesto}} para sumarse a su equipo en {{localidad}}. Escribí acá un resumen atractivo de 1-2 líneas. ¡Esta propuesta es para vos! Conocé cómo postularte ingresando al siguiente enlace 👇
+
+{{url_blog}}
+
+#Hashtag1 #Hashtag2 #Hashtag3 #Hashtag4 #Hashtag5
+
+Reglas:
+- Emoji 🚨 al inicio y 📍 junto a la localidad del titular.
+- Localidad en MAYÚSCULAS en el titular.
+- Mencioná empresa, puesto y localidad en la primera frase. Si no hay empresa, redactá sin inventarla.
+- Resumen atractivo de 1-2 líneas: NO listes funciones ni requisitos completos.
+- CTA fijo: "Conocé cómo postularte ingresando al siguiente enlace 👇"
+- Escribí el enlace EXACTAMENTE como {{url_blog}} (si dice [ENLACE_AL_BLOG], dejalo así).
+- 5 a 7 hashtags relevantes, sin espacios, con #.
+- Tono cercano y entusiasta.
+- NUNCA incluyas email, teléfono, instrucciones de postulación ni datos de contacto.
+TXT;
+}
+
+function ajustes_prompt_default_instagram(): string
+{
+    return <<<'TXT'
+Sos redactor de contenido para Instagram especializado en ofertas laborales.
+Generá UNA publicación para Instagram usando SOLO los datos de la oferta.
+
+Formato esperado:
+🚨 ¡TRABAJO EN {{localidad_mayusculas}}! 📍
+
+{{empresa}} está buscando {{puesto}} para sumarse a su equipo en {{localidad}}. Escribí acá un resumen corto y atractivo de 1-2 líneas.
+
+💼 Mirá cómo postularte desde el link del blog 👇
+{{url_blog}}
+
+#Hashtag1 #Hashtag2 #Hashtag3 #Hashtag4 #Hashtag5 #Hashtag6 #Hashtag7 #Hashtag8
+
+Reglas:
+- Tono visual, fresco y directo. Podés usar emojis variados sin saturar.
+- Localidad en MAYÚSCULAS en el titular.
+- Mencioná empresa, puesto y localidad en la primera frase. Si no hay empresa, redactá sin inventarla.
+- Máximo 2 líneas de resumen: NO listes funciones ni requisitos completos.
+- Escribí el enlace EXACTAMENTE como {{url_blog}} (si dice [ENLACE_AL_BLOG], dejalo así).
+- 8 a 12 hashtags relevantes, sin espacios, con #.
+- NUNCA incluyas email, teléfono, instrucciones de postulación ni datos de contacto.
+TXT;
+}
+
+function ajustes_prompt_default_linkedin(): string
+{
+    return <<<'TXT'
+Sos redactor de contenido para LinkedIn especializado en búsquedas laborales.
+Generá UNA publicación para LinkedIn usando SOLO los datos de la oferta.
+
+Formato esperado:
+{{empresa}} busca {{puesto}} en {{localidad}}.
+
+Escribí acá un resumen profesional de 2-3 líneas sobre la oportunidad y el perfil buscado.
+
+Conocé cómo postularte ingresando al siguiente enlace 👇
+{{url_blog}}
+
+#Hashtag1 #Hashtag2 #Hashtag3 #Hashtag4
+
+Reglas:
+- Tono profesional, claro y sobrio. Máximo 2 emojis en total.
+- Mencioná empresa, puesto y localidad en la primera frase. Si no hay empresa, redactá sin inventarla.
+- Resumen de 2-3 líneas: NO listes funciones ni requisitos completos.
+- Escribí el enlace EXACTAMENTE como {{url_blog}} (si dice [ENLACE_AL_BLOG], dejalo así).
+- 3 a 5 hashtags relevantes, sin espacios, con #.
+- NUNCA incluyas email, teléfono, instrucciones de postulación ni datos de contacto.
+TXT;
+}

@@ -123,9 +123,19 @@ if (isset($_GET['msg'])) {
 try {
     $pdo = db();
     $rows = $pdo->query("
-        SELECT id, titulo_puesto, empresa, fecha_creacion, estado, url_blog
-        FROM ofertas_laborales
-        ORDER BY fecha_creacion DESC
+        SELECT o.id, o.titulo_puesto, o.empresa, o.fecha_creacion, o.estado, o.url_blog,
+               (SELECT pb.estado_blogger FROM publicaciones_blog pb
+                 WHERE pb.oferta_id = o.id ORDER BY pb.id DESC LIMIT 1) AS estado_blogger,
+               (SELECT pb.url_publicado FROM publicaciones_blog pb
+                 WHERE pb.oferta_id = o.id ORDER BY pb.id DESC LIMIT 1) AS url_publicado_blog,
+               (SELECT p.estado FROM piezas_redes_sociales p
+                 WHERE p.oferta_id = o.id AND p.plataforma = 'facebook' ORDER BY p.id DESC LIMIT 1) AS estado_facebook,
+               (SELECT p.estado FROM piezas_redes_sociales p
+                 WHERE p.oferta_id = o.id AND p.plataforma = 'instagram' ORDER BY p.id DESC LIMIT 1) AS estado_instagram,
+               (SELECT p.estado FROM piezas_redes_sociales p
+                 WHERE p.oferta_id = o.id AND p.plataforma = 'linkedin' ORDER BY p.id DESC LIMIT 1) AS estado_linkedin
+        FROM ofertas_laborales o
+        ORDER BY o.fecha_creacion DESC
     ")->fetchAll();
 } catch (PDOException $e) {
     $rows = [];
@@ -219,19 +229,22 @@ ui_start(
                                     <input id="filtro-fecha" class="filter-input" type="search" placeholder="Buscar fecha (dd/mm/aaaa)" data-filtro="fecha" autocomplete="off">
                                 </div>
                             </th>
-                            <th scope="col" class="ta-r">
-                                <button type="button" class="sort-btn" data-col="acciones" aria-label="Ordenar por acciones">
-                                    <span>Acciones</span><span class="sort-arrow" aria-hidden="true"></span>
+                            <th scope="col">
+                                <button type="button" class="sort-btn" data-col="estado" aria-label="Ordenar por estado de publicación">
+                                    <span>Estado</span><span class="sort-arrow" aria-hidden="true"></span>
                                 </button>
                                 <div class="th-filter">
-                                    <label class="sr-only" for="filtro-acciones">Filtrar por estado de publicación</label>
-                                    <select id="filtro-acciones" class="filter-input filter-select" data-filtro="acciones">
-                                        <option value="todas">Todas</option>
-                                        <option value="publicadas">Publicadas en blog</option>
+                                    <label class="sr-only" for="filtro-estado">Filtrar por estado de publicación</label>
+                                    <select id="filtro-estado" class="filter-input filter-select" data-filtro="estado">
+                                        <option value="todas">Todos</option>
+                                        <option value="blog">Blog publicado</option>
+                                        <option value="redes">Alguna red publicada</option>
+                                        <option value="completo">Completo (blog + 3 redes)</option>
                                         <option value="sin_publicar">Sin publicar</option>
                                     </select>
                                 </div>
                             </th>
+                            <th scope="col" class="ta-r">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -240,7 +253,14 @@ ui_start(
                             $fechaRaw = !empty($r['fecha_creacion']) ? (string)$r['fecha_creacion'] : '';
                             $fecha = $fechaRaw !== '' ? date('d/m/Y H:i', strtotime($fechaRaw)) : '—';
                             $fechaIso = $fechaRaw !== '' ? date('Y-m-d H:i:s', strtotime($fechaRaw)) : '';
-                            $publicada = !empty($r['url_blog']) || ($r['estado'] ?? '') === 'publicado';
+                            $blogPublicado = !empty($r['url_blog'])
+                                || ($r['estado_blogger'] ?? '') === 'publicado'
+                                || !empty($r['url_publicado_blog']);
+                            $blogListo = !$blogPublicado && in_array(($r['estado_blogger'] ?? ''), ['borrador', 'enviado'], true);
+                            $fbPublicado = ($r['estado_facebook'] ?? '') === 'publicado';
+                            $igPublicado = ($r['estado_instagram'] ?? '') === 'publicado';
+                            $liPublicado = ($r['estado_linkedin'] ?? '') === 'publicado';
+                            $totalPublicados = ($blogPublicado ? 1 : 0) + ($fbPublicado ? 1 : 0) + ($igPublicado ? 1 : 0) + ($liPublicado ? 1 : 0);
                             ?>
                             <tr class="row-link" data-href="editar.php?oferta_id=<?= h($r['id']) ?>"
                                 data-id="<?= h($r['id']) ?>"
@@ -248,7 +268,11 @@ ui_start(
                                 data-empresa="<?= h((string)($r['empresa'] ?? '')) ?>"
                                 data-fecha="<?= h($fechaIso) ?>"
                                 data-fecha-visible="<?= h($fecha) ?>"
-                                data-publicada="<?= $publicada ? '1' : '0' ?>">
+                                data-blog="<?= $blogPublicado ? '1' : '0' ?>"
+                                data-fb="<?= $fbPublicado ? '1' : '0' ?>"
+                                data-ig="<?= $igPublicado ? '1' : '0' ?>"
+                                data-li="<?= $liPublicado ? '1' : '0' ?>"
+                                data-publicados="<?= $totalPublicados ?>">
                                 <td class="td-check">
                                     <label class="row-check-label">
                                         <input type="checkbox" class="row-check" name="ids[]" value="<?= h($r['id']) ?>"
@@ -263,6 +287,18 @@ ui_start(
                                 <td class="cell-sub"><?= h($r['empresa'] ?? '') !== '' ? h($r['empresa']) : '—' ?></td>
                                 <td class="cell-mono"><?= h($fecha) ?></td>
                                 <td>
+                                    <div class="estado-chips" aria-label="Estado de publicación">
+                                        <span class="estado-chip<?= $blogPublicado ? ' on' : ($blogListo ? ' warn' : '') ?>"
+                                            title="Blog: <?= $blogPublicado ? 'publicado' : ($blogListo ? 'listo para publicar (borrador)' : 'sin publicar') ?>">Blog</span>
+                                        <span class="estado-chip<?= $fbPublicado ? ' on' : '' ?>"
+                                            title="Facebook: <?= $fbPublicado ? 'publicado' : 'sin publicar' ?>">FB</span>
+                                        <span class="estado-chip<?= $igPublicado ? ' on' : '' ?>"
+                                            title="Instagram: <?= $igPublicado ? 'publicado' : 'sin publicar' ?>">IG</span>
+                                        <span class="estado-chip<?= $liPublicado ? ' on' : '' ?>"
+                                            title="LinkedIn: <?= $liPublicado ? 'publicado' : 'sin publicar' ?>">LI</span>
+                                    </div>
+                                </td>
+                                <td>
                                     <div class="row-actions">
                                         <a href="editar.php?oferta_id=<?= h($r['id']) ?>" class="btn btn-sm">Ver</a>
                                         <button type="button" class="btn btn-sm btn-danger btn-row-del" data-eliminar="<?= h($r['id']) ?>">Eliminar</button>
@@ -271,7 +307,7 @@ ui_start(
                             </tr>
                         <?php endforeach; ?>
                         <tr class="fila-sin-resultados" hidden>
-                            <td colspan="5">
+                            <td colspan="6">
                                 <div class="no-results">
                                     <strong>No hay ofertas que coincidan con los filtros.</strong>
                                     <span>Ajustá los buscadores o presioná «Limpiar filtros» para ver todas.</span>
@@ -311,8 +347,18 @@ ui_start(
         return filas.filter(function (f) { return f.style.display !== 'none'; });
     }
 
-    function estadoPublicacion(fila) {
-        return fila.dataset.publicada === '1' ? 'publicadas' : 'sin_publicar';
+    function redesPublicadas(fila) {
+        return ['fb', 'ig', 'li'].filter(function (k) { return fila.dataset[k] === '1'; }).length;
+    }
+
+    function cumpleEstado(fila, filtro) {
+        var blog = fila.dataset.blog === '1';
+        var redes = redesPublicadas(fila);
+        if (filtro === 'blog') return blog;
+        if (filtro === 'redes') return redes > 0;
+        if (filtro === 'completo') return blog && redes === 3;
+        if (filtro === 'sin_publicar') return !blog && redes === 0;
+        return true;
     }
 
     function seleccionadas() {
@@ -365,7 +411,7 @@ ui_start(
                 var textoFecha = (fila.dataset.fechaVisible || fila.dataset.fecha || '').toLowerCase();
                 if (textoFecha.indexOf(q.fecha) === -1) muestra = false;
             }
-            if (q.acciones && q.acciones !== 'todas' && estadoPublicacion(fila) !== q.acciones) muestra = false;
+            if (q.estado && q.estado !== 'todas' && !cumpleEstado(fila, q.estado)) muestra = false;
 
             fila.style.display = muestra ? '' : 'none';
             if (muestra) visibles++;
@@ -476,8 +522,8 @@ ui_start(
             var cmp = 0;
             if (orden.col === 'fecha') {
                 cmp = valorFecha(a) - valorFecha(b);
-            } else if (orden.col === 'acciones') {
-                cmp = (a.dataset.publicada === '1' ? 1 : 0) - (b.dataset.publicada === '1' ? 1 : 0);
+            } else if (orden.col === 'estado') {
+                cmp = (parseInt(a.dataset.publicados, 10) || 0) - (parseInt(b.dataset.publicados, 10) || 0);
             } else {
                 cmp = (a.dataset[orden.col] || '').localeCompare(b.dataset[orden.col] || '', 'es', { sensitivity: 'base', numeric: true });
             }

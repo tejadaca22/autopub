@@ -14,6 +14,8 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 - **Publicación en Blogger por correo**: Usa la función nativa "Publicar por correo electrónico" (SMTP, sin OAuth).
 - **Entrega a automatizaciones**: Paquete ZIP descargable (imágenes + CSV) + webhook para Make/n8n.
 - **Cron Jobs**: Limpieza de temporales, reintentos de publicación fallida y mantenimiento de logs.
+- **Administración**: subpáginas para editar los **prompts de IA** por canal (Blog, Facebook, Instagram, LinkedIn) con placeholders y para administrar las **API Keys** de IA (texto e imágenes).
+- **Estado por oferta en el listado**: indica si el artículo está publicado en el blog y en qué redes (FB, IG, LI) ya se publicó, con filtro y orden.
 
 ---
 
@@ -63,7 +65,10 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
    - Redes: descripción/copy (con enlace al blog, sin contacto ni postulación) e imagen de la plataforma.
 4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
 5. **Publicar en redes** → botones "Publicar en Facebook / Instagram / Linkedin" marcan la pieza como publicada; incluye "Copiar texto" y "Descargar imagen" para publicar manualmente. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
-6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), orden ascendente/descendente por columna y selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
+6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), columna **Estado** con chips Blog / FB / IG / LI (verde = publicado, ámbar = blog listo como borrador, gris = sin publicar) + filtro por estado (todos, blog publicado, alguna red, completo, sin publicar) y orden ascendente/descendente por columna. Selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
+7. **Administración** → grupo en el menú lateral con dos subpáginas:
+   - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn) con placeholders (`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{url_blog}}`, etc.) y botón para restaurar el predeterminado. El bloque de datos y el JSON de respuesta se agregan automáticamente.
+   - `admin-api.php`: cambia/guarda la API Key de texto (OpenRouter) y la de imágenes (reservada para futuro; hoy las imágenes usan PHP GD). Muestra las claves enmascaradas y permite probar la de texto contra OpenRouter.
 
 ---
 
@@ -71,7 +76,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 
 ### 1. Base de datos
 - En el panel de Hostinger → **Bases de datos MySQL** → Crear base de datos (ej. `autopub`) y usuario.
-- Entrar a **phpMyAdmin** → Importar `gitignore/database.sql` (crea 4 tablas).
+- Entrar a **phpMyAdmin** → Importar `gitignore/database.sql` (crea 5 tablas; `configuracion` también se crea sola en el primer uso).
 
 ### 2. Archivos de configuración
 ```bash
@@ -332,6 +337,36 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 - [x] Cambio de BD completado sin necesidad de nuevos `ALTER`
 
 ---
+
+## Administración de IA (prompts y APIs)
+
+### Menú lateral
+Grupo **Administración** con dos subpáginas:
+- **Prompts de IA** (`admin-prompts.php`)
+- **APIs de IA** (`admin-api.php`)
+
+### Prompts por canal
+- Hay **4 contenedores independientes**: Blog, Facebook, Instagram y LinkedIn (cada canal tiene formato, tono y largo distintos, por eso se editan por separado).
+- Cada uno se guarda en la tabla `configuracion` con clave `prompt_blog`, `prompt_facebook`, `prompt_instagram`, `prompt_linkedin`. Si no hay nada guardado, se usa el prompt predeterminado del código (`clases/Ajustes.php`).
+- Placeholders disponibles: `{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{localidad_mayusculas}}`, `{{descripcion}}`, `{{tareas}}`, `{{requisitos}}`, `{{info_extra}}`, `{{como_postularse}}`, `{{fuente}}`, `{{url_blog}}`, `{{plataforma}}`, `{{empresa_conocida}}`, `{{aviso_pago}}`, `{{fecha_publicacion}}`, `{{horario_publicacion}}`.
+- Al generar, el sistema arma: **instrucciones editables + bloque de datos de la oferta + esquema JSON de respuesta**. El bloque de datos y el JSON no se editan desde la UI y garantizan que la respuesta se pueda interpretar.
+- La generación "todo" (`subir.php` y `editar.php`) hace **una llamada por canal** para respetar cada prompt.
+- Botón **Restaurar predeterminado** por canal (borra la personalización guardada).
+
+### API Keys
+- **Texto** (`ia_api_key_texto`): se usa en todas las llamadas de redacción. Si está vacía, cae al valor de `OPENROUTER_API_KEY` del `.env`.
+- **Imágenes** (`ia_api_key_imagen`): se guarda para una futura generación de imágenes por IA; hoy `ImageComposer` usa PHP GD.
+- Las claves se muestran siempre enmascaradas y el formulario permite reemplazarlas o borrarlas.
+- **Probar clave de texto** consulta `GET /key` de OpenRouter (sin costo).
+- La tabla `configuracion` se crea automáticamente (`CREATE TABLE IF NOT EXISTS`). Si el usuario de BD no tuviera permisos de creación, la página muestra el SQL para ejecutar en phpMyAdmin.
+- **Nota de seguridad:** por decisión del usuario, las páginas de Administración no tienen login; cualquiera con la URL puede acceder (las claves nunca se muestran completas).
+
+### Columnas nuevas en el listado (`index.php`)
+- Columna **Estado** con chips: `Blog`, `FB`, `IG`, `LI`.
+  - Verde (`on`): publicado.
+  - Ámbar (`warn`): el blog tiene artículo en borrador/enviado, aún sin publicar.
+  - Gris: sin publicar.
+- Filtro por estado y orden por cantidad de canales publicados.
 
 ## Soporte
 

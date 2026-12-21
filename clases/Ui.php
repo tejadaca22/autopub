@@ -29,6 +29,10 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
         'index' => ['href' => 'index.php', 'idx' => '01', 'label' => 'Panel'],
         'subir' => ['href' => 'subir.php', 'idx' => '02', 'label' => 'Nueva oferta'],
     ];
+    $navAdmin = [
+        'admin-prompts' => ['href' => 'admin-prompts.php', 'idx' => 'A1', 'label' => 'Prompts de IA'],
+        'admin-api'     => ['href' => 'admin-api.php', 'idx' => 'A2', 'label' => 'APIs de IA'],
+    ];
     $favicon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050a10'/%3E%3Cpath d='M18 46 32 16l14 30M23 36h18' stroke='%233ce6c8' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
     ?>
 <!DOCTYPE html>
@@ -65,6 +69,15 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
             <a class="rail-link" href="<?= h($blogUrl) ?>" target="_blank" rel="noopener">
                 <span class="idx">03</span>Ver blog<span class="ext" aria-hidden="true">↗</span>
             </a>
+        </nav>
+
+        <nav class="rail-nav" aria-label="Administración">
+            <span class="rail-label">Administración</span>
+            <?php foreach ($navAdmin as $key => $item): ?>
+                <a class="rail-link<?= $active === $key ? ' active' : '' ?>" href="<?= h($item['href']) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>>
+                    <span class="idx"><?= h($item['idx']) ?></span><?= h($item['label']) ?>
+                </a>
+            <?php endforeach; ?>
         </nav>
 
         <div class="rail-foot">

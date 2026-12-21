@@ -16,6 +16,9 @@ require_once __DIR__ . '/clases/Ui.php';
 $mensaje = '';
 $tipoMensaje = '';
 
+// La generación hace una llamada de IA por canal (blog + 3 redes): ampliamos el límite.
+@set_time_limit(180);
+
 $ofertaId = filter_input(INPUT_POST, 'oferta_id', FILTER_VALIDATE_INT);
 if (!$ofertaId) {
     $ofertaId = filter_input(INPUT_GET, 'oferta_id', FILTER_VALIDATE_INT);
@@ -294,19 +297,20 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                     } else {
                         try {
                             $cliente = new OpenRouterClient();
-                            // Una sola llamada: artículo HTML + copia para las 3 redes
-                            $resultado = $cliente->redactarContenido($oferta, '[ENLACE_AL_BLOG]');
+                            // Una llamada por canal: respeta los prompts configurados en Administración.
+                            $resultado = $cliente->redactarTodo($oferta, '[ENLACE_AL_BLOG]');
 
                             if (!$resultado['success']) {
                                 $mensaje = 'Error de IA generando el contenido: ' . ($resultado['error'] ?? 'desconocido');
                                 $tipoMensaje = 'error';
                             } else {
-                                $datosIA = is_array($resultado['data']) ? $resultado['data'] : [];
+                                $paquete = is_array($resultado['data'] ?? null) ? $resultado['data'] : [];
+                                $datosIA = is_array($paquete['blog'] ?? null) ? $paquete['blog'] : [];
+                                $copiasRedes = is_array($paquete['redes'] ?? null) ? $paquete['redes'] : [];
                                 $tituloSeo = trim((string)($datosIA['titulo_seo'] ?? ''));
                                 $resumenSeo = trim((string)($datosIA['resumen_seo'] ?? ''));
                                 $etiquetas = trim((string)($datosIA['etiquetas'] ?? ''));
                                 $contenidoHtml = trim((string)($datosIA['contenido_html'] ?? ''));
-                                $copiaRedes = trim((string)($datosIA['copia_redes'] ?? ''));
 
                                 if ($tituloSeo === '' || $contenidoHtml === '') {
                                     $mensaje = 'La IA no devolvió el título SEO o el bloque HTML del artículo.';
@@ -332,8 +336,11 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
 
                                     // Una pieza por plataforma con el mismo copy (se puede personalizar después)
                                     $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ?")->execute([$ofertaId]);
-                                    $copiaBase = $copiaRedes !== '' ? $copiaRedes : '[ENLACE_AL_BLOG]';
                                     foreach (['facebook', 'instagram', 'linkedin'] as $plataforma) {
+                                        $copia = trim((string)($copiasRedes[$plataforma] ?? ''));
+                                        if ($copia === '') {
+                                            $copia = '[ENLACE_AL_BLOG]';
+                                        }
                                         $pdo->prepare("
                                             INSERT INTO piezas_redes_sociales
                                             (oferta_id, plataforma, archivo_imagen, texto_copia, estado)
@@ -342,7 +349,7 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                             $ofertaId,
                                             $plataforma,
                                             $ofertaId . '_' . $plataforma . '.jpg',
-                                            $copiaBase,
+                                            $copia,
                                         ]);
                                     }
 
@@ -358,11 +365,15 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                         $errorImagenes = $e->getMessage();
                                     }
 
+                                    $avisoRedes = !empty($resultado['errores'])
+                                        ? ' Algunas redes no devolvieron texto: ' . implode(', ', array_keys($resultado['errores'])) . '.'
+                                        : '';
+
                                     if ($errorImagenes === null) {
                                         $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                                            ->execute(['generar_todo', "Oferta #$ofertaId contenido completo (blog + 3 redes) generado con una sola llamada IA"]);
-                                        $mensaje = 'Blog y las 3 redes generados con una sola llamada de IA. Revisá cada pieza y publicá.';
-                                        $tipoMensaje = 'exito';
+                                            ->execute(['generar_todo', "Oferta #$ofertaId contenido completo (blog + 3 redes) generado con prompts por canal"]);
+                                        $mensaje = 'Blog y las 3 redes generados con IA (un prompt por canal). Revisá cada pieza y publicá.' . $avisoRedes;
+                                        $tipoMensaje = $avisoRedes !== '' ? 'error' : 'exito';
                                     } else {
                                         $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
                                             ->execute(['generar_error', "Oferta #$ofertaId: imágenes no generadas: $errorImagenes"]);
