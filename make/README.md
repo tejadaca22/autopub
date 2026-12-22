@@ -54,8 +54,8 @@ El blueprint trae los módulos sin conexión y con IDs de ejemplo (`REPLACE_...`
 1. Activar el escenario con el toggle **ON** (arriba a la izquierda). Si queda apagado solo corre con **Run once**.
 2. En Autopub → oferta → pestaña de la red → **Publicar en Make**.
 3. Verificar en la red que el post apareció con texto e imagen.
-4. Revisar el popup de Autopub: si Make respondió 200 con `success: true`, la pieza queda en `enviado_make`.
-5. Recién cuando se confirmó visualmente el post, volver a Autopub y tocar **Marcar como publicada**.
+4. Revisar el popup de Autopub: si Make respondió 200 con `success: true` e `id`/`post_id`/`urn`, la pieza pasa automáticamente a `publicado`. Si la respuesta no trae ID (por ejemplo `Accepted`), queda en `enviado_make`.
+5. Solo en ese caso (sin ID), cuando se confirmó visualmente el post, volver a Autopub y tocar **Marcar como publicada**.
 
 ## Notas
 

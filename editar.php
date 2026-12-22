@@ -528,13 +528,45 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                             $respuesta = MakeClient::enviarPieza($oferta, $plataforma, $pieza);
                             $respuestaOk = ($respuesta['success'] ?? false) === true;
 
-                            if ($respuestaOk) {
+                            // ¿Make confirmó la publicación real? (Webhook Response con success + id/post_id/urn)
+                            $publicacionConfirmada = false;
+                            $idPublicacion = '';
+                            $urlPublicacion = '';
+                            $datosMake = is_array($respuesta['json'] ?? null) ? $respuesta['json'] : null;
+                            if ($respuestaOk && $datosMake !== null) {
+                                $plataformaResp = (string)($datosMake['plataforma'] ?? '');
+                                $coincidePlataforma = $plataformaResp === '' || $plataformaResp === $plataforma;
+                                $diceExito = !array_key_exists('success', $datosMake) || $datosMake['success'] === true;
+                                if ($diceExito && $coincidePlataforma) {
+                                    foreach (['post_id', 'id', 'urn', 'publicacion_id'] as $campoId) {
+                                        $valorId = $datosMake[$campoId] ?? '';
+                                        if (is_scalar($valorId) && trim((string)$valorId) !== '') {
+                                            $idPublicacion = trim((string)$valorId);
+                                            $publicacionConfirmada = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (isset($datosMake['url']) && is_scalar($datosMake['url'])) {
+                                    $urlPublicacion = trim((string)$datosMake['url']);
+                                }
+                            }
+
+                            if ($respuestaOk && $publicacionConfirmada) {
+                                $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'publicado' WHERE id = ?")
+                                    ->execute([$pieza['id']]);
+                                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                    ->execute(['webhook_make_pieza', "Oferta #$ofertaId: pieza de $plataforma PUBLICADA vía Make (HTTP " . ($respuesta['http_code'] ?? '') . ", ID " . $idPublicacion . ($urlPublicacion !== '' ? ", URL " . $urlPublicacion : '') . ")"]);
+
+                                $mensaje = 'Pieza de ' . $labelRed . ' publicada vía Make (ID ' . $idPublicacion . '). Estado marcado como publicado.';
+                                $tipoMensaje = 'exito';
+                            } elseif ($respuestaOk) {
                                 $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'enviado_make' WHERE id = ?")
                                     ->execute([$pieza['id']]);
                                 $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                                    ->execute(['webhook_make_pieza', "Oferta #$ofertaId: pieza de $plataforma enviada a Make (HTTP " . ($respuesta['http_code'] ?? '') . ")"]);
+                                    ->execute(['webhook_make_pieza', "Oferta #$ofertaId: pieza de $plataforma enviada a Make (HTTP " . ($respuesta['http_code'] ?? '') . "), sin ID de publicación en la respuesta"]);
 
-                                $mensaje = 'Pieza de ' . $labelRed . ' enviada a Make (HTTP ' . ($respuesta['http_code'] ?? '?') . '). Estado marcado como "enviado_make": cuando Make termine, marcá la pieza como publicada con "Marcar como publicada".';
+                                $mensaje = 'Pieza de ' . $labelRed . ' enviada a Make (HTTP ' . ($respuesta['http_code'] ?? '?') . '), pero la respuesta no trajo el ID de publicación. Quedó como "enviado_make": verificá en la red y usá "Marcar como publicada".';
                                 $tipoMensaje = 'exito';
                             } else {
                                 $mensaje = 'No se pudo enviar la pieza de ' . $labelRed . ' a Make (' . ($respuesta['http_code'] ?? 'sin respuesta') . '): '

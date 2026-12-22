@@ -231,7 +231,7 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
    }
    ```
 5. En Make: usar los datos para publicar en Facebook/Instagram/LinkedIn (Meta requiere que `url_imagen` sea pública y accesible). Terminar el escenario con un módulo **Webhook Response** (HTTP 200 + JSON); la respuesta se muestra en el popup de `editar.php`.
-6. Si Make responde 2xx, la pieza pasa a `enviado_make`. Cuando Make confirme la publicación, en `editar.php` usar **"Marcar como publicada"** (solo se habilita tras `enviado_make`).
+6. Si Make responde 2xx con un JSON que confirma la publicación (`success: true` + `id`, `post_id` o `urn`), la pieza pasa automáticamente a `publicado` y el ID queda en `log_ejecucion`. Si Make responde 2xx pero sin ID (por ejemplo `Accepted`), la pieza queda en `enviado_make` y se confirma a mano con **"Marcar como publicada"**.
 7. Para verificar la firma HMAC en n8n: nodo Crypto → HMAC SHA256 del body raw con `WEBHOOK_SECRET` y comparar con `X-Autopub-Signature`. En Make, el Webhook puede validarse con una URL larga y secreta; si se requiere HMAC estricto, usar un módulo HTTP intermedio o n8n.
 
 ---
