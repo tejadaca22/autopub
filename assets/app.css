@@ -1139,7 +1139,7 @@ textarea::placeholder { color: var(--dim); }
   z-index: 20;
   width: calc(100vw - 250px);
   margin: 0 0 24px calc(-1 * clamp(18px, 4vw, 54px));
-  padding: 0 clamp(18px, 4vw, 54px);
+  padding: 13px clamp(18px, 4vw, 54px);
   border: 0;
   border-left: 0;
   border-right: 0;
@@ -1200,7 +1200,7 @@ textarea::placeholder { color: var(--dim); }
     top: 59px;
     width: 100vw;
     margin-left: -18px;
-    padding: 0 18px;
+    padding: 13px 18px;
   }
 }
 

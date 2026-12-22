@@ -332,6 +332,7 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 - ✅ **Sticky al scrollear**: `position: sticky; top: 0; z-index: 20` en escritorio, y `top: 59px` en ≤900px para quedar justo debajo del rail móvil sticky. Fondo oscuro translúcido (`rgba(5, 11, 18, .92)`) con `backdrop-filter: blur(14px)` (y `-webkit-backdrop-filter`) para que no se transparente el contenido de abajo.
 - ✅ **Full-width real**: `width: calc(100vw - 250px)` en escritorio (descuenta el rail lateral) y `width: 100vw` en ≤900px; `margin-left` negativo y `padding` horizontal iguales al padding de `.main` (`clamp(18px, 4vw, 54px)`, `18px` en móvil) para que las pestañas sigan alineadas con el título "Oferta #N" y la tarjeta "Datos de la oferta" sin cortarse a los costados.
 - ✅ `body { overflow-x: clip; }` evita scroll horizontal por el breakout de `100vw` sin crear un contenedor de scroll que rompa el `sticky` (los ancestros `.shell`, `.main` y `form` no tienen `overflow`).
+- ✅ La barra tiene `padding: 13px clamp(18px, 4vw, 54px)` (13px vertical en móvil: `13px 18px`) para dar más aire a las pestañas.
 - ✅ Se mantienen `border-top`/`border-bottom` de 1px (`var(--line)`), sin border-left/right, sin border-radius ni sombras.
 - ✅ Pestaña activa conserva texto en color acento (`var(--accent)`, cian/turquesa) con `border-bottom` de 2px en el mismo color.
 - ✅ `.tabs` sin scroll horizontal (`overflow: visible`, `flex-wrap: nowrap`, scrollbar oculto); en ≤1150px las pestañas pasan a `flex-wrap: wrap` con botones más compactos.
