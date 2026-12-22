@@ -1,7 +1,7 @@
 <?php
 // ============================================
 // Autopub - Administración · Prompts de IA
-// Un prompt editable por canal: Blog, Facebook, Instagram y LinkedIn.
+// Un prompt editable por canal: Blog, Facebook, Instagram, LinkedIn e Historias.
 // ============================================
 
 declare(strict_types=1);

@@ -302,28 +302,30 @@ ui_start(
     </div>
 
     <form method="POST" enctype="multipart/form-data" class="upload-form">
-        <div class="field" style="width:100%; margin-bottom:0;">
-            <label class="label" for="imagen">Oferta de trabajo <span class="req">Obligatorio</span></label>
-            <label class="file-drop" for="imagen">
-                <input type="file" name="imagen" id="imagen" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required>
-                <span class="fd-icon" aria-hidden="true">↑</span>
-                <span class="fd-title" id="fd-title">Arrastrá o tocá para seleccionar la imagen de la oferta</span>
-                <span class="fd-meta">Procesada con OpenRouter Vision</span>
-            </label>
+        <div class="grid-2" style="width:100%; align-items:stretch;">
+            <div class="field" style="width:100%; margin-bottom:0; display:flex; flex-direction:column;">
+                <label class="label" for="imagen">Oferta de trabajo <span class="req" aria-hidden="true">(*)</span></label>
+                <label class="file-drop" for="imagen" style="flex:1;">
+                    <input type="file" name="imagen" id="imagen" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required>
+                    <span class="fd-icon" aria-hidden="true">↑</span>
+                    <span class="fd-title" id="fd-title">Arrastrá o tocá para seleccionar la imagen de la oferta</span>
+                    <span class="fd-meta">Procesada con OpenRouter Vision</span>
+                </label>
+            </div>
+
+            <div class="field" style="width:100%; margin-bottom:0; display:flex; flex-direction:column;">
+                <label class="label" for="recurso_portada">Recurso de imagen para portada</label>
+                <label class="file-drop" for="recurso_portada" style="flex:1;">
+                    <input type="file" name="recurso_portada" id="recurso_portada" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                    <span class="fd-icon" aria-hidden="true">↑</span>
+                    <span class="fd-title" id="fd-title-portada">Arrastrá o tocá para seleccionar una imagen</span>
+                    <span class="fd-meta">Se guarda como recurso para la portada</span>
+                </label>
+            </div>
         </div>
 
         <div class="field" style="width:100%; margin-bottom:0;">
-            <label class="label" for="recurso_portada">Recurso de imagen para portada <span class="req">Opcional</span></label>
-            <label class="file-drop" for="recurso_portada">
-                <input type="file" name="recurso_portada" id="recurso_portada" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-                <span class="fd-icon" aria-hidden="true">↑</span>
-                <span class="fd-title" id="fd-title-portada">Arrastrá o tocá para seleccionar una imagen</span>
-                <span class="fd-meta">Opcional · se guarda como recurso para la portada</span>
-            </label>
-        </div>
-
-        <div class="field" style="width:100%; margin-bottom:0;">
-            <label class="label" for="fuente">Fuente <span class="req">Obligatorio</span></label>
+            <label class="label" for="fuente">Fuente <span class="req" aria-hidden="true">(*)</span></label>
             <input class="input" type="text" id="fuente" name="fuente" value="<?= h($fuenteValor) ?>" maxlength="500" placeholder="URL, email o texto de donde salió la oferta" required>
         </div>
 

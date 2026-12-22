@@ -2,6 +2,7 @@
 // ============================================
 // Autopub - Gestión integral de una oferta
 // Datos + artículo del blog + Facebook + Instagram + LinkedIn
+// + Historias de Facebook e Instagram
 // ============================================
 
 declare(strict_types=1);
@@ -86,6 +87,56 @@ function editar_urls_ocupadas(PDO $pdo, int $ofertaId): array
     return array_values(array_filter(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
 }
 
+/**
+ * Amplía el ENUM de piezas_redes_sociales.plataforma para incluir historias.
+ * Consulta information_schema antes de alterar y solo ejecuta MODIFY si falta algún valor.
+ */
+function editar_asegurar_plataformas_historia(PDO $pdo): bool
+{
+    static $disponible = null;
+    if ($disponible !== null) {
+        return $disponible;
+    }
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT COLUMN_TYPE
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'piezas_redes_sociales'
+              AND COLUMN_NAME = 'plataforma'
+        ");
+        $stmt->execute();
+        $tipo = (string)$stmt->fetchColumn();
+        if (!str_contains($tipo, "'facebook_historia'") || !str_contains($tipo, "'instagram_historia'")) {
+            $pdo->exec("ALTER TABLE piezas_redes_sociales MODIFY COLUMN plataforma ENUM('facebook','instagram','linkedin','facebook_historia','instagram_historia') NOT NULL");
+        }
+        $disponible = true;
+    } catch (Throwable $e) {
+        logEvent('migracion_error', 'No se pudo ampliar el ENUM de piezas_redes_sociales.plataforma: ' . $e->getMessage());
+        $disponible = false;
+    }
+
+    return $disponible;
+}
+
+$ordenRedes = ['facebook', 'facebook_historia', 'instagram', 'instagram_historia', 'linkedin'];
+$redesFeed = ['facebook', 'instagram', 'linkedin'];
+$labelsRed = [
+    'facebook'           => 'Facebook',
+    'facebook_historia'  => 'Historia de Facebook',
+    'instagram'          => 'Instagram',
+    'instagram_historia' => 'Historia de Instagram',
+    'linkedin'           => 'LinkedIn',
+];
+$tabsRedes = [
+    'facebook'           => 'Artículo para Facebook',
+    'facebook_historia'  => 'Historia de Facebook',
+    'instagram'          => 'Artículo para Instagram',
+    'instagram_historia' => 'Historia de Instagram',
+    'linkedin'           => 'Artículo para LinkedIn',
+];
+
 $pdo = null;
 $oferta = null;
 $publicacion = null;
@@ -93,6 +144,7 @@ $piezas = [];
 
 try {
     $pdo = db();
+    editar_asegurar_plataformas_historia($pdo);
     $oferta = editar_cargar_oferta($pdo, $ofertaId);
     if (!$oferta) {
         header('Location: index.php?msg=oferta_no_encontrada');
@@ -111,10 +163,8 @@ try {
 if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
     $accion = (string)$_POST['accion'];
     $accionesSimples = ['guardar_datos', 'generar_blog', 'generar_todo', 'publicar_blog', 'reintentar_url'];
-    $esAccionRed = preg_match('/^(generar|publicar|enviar_make)_(facebook|instagram|linkedin)$/', $accion, $matchRed) === 1;
+    $esAccionRed = preg_match('/^(generar|publicar|enviar_make)_(facebook|instagram|linkedin|facebook_historia|instagram_historia)$/', $accion, $matchRed) === 1;
     $accionConocida = in_array($accion, $accionesSimples, true) || $esAccionRed;
-
-    $labelsRed = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn'];
 
     if ($accionConocida) {
         // Guardar datos de la oferta (también al generar/publicar desde el mismo formulario)
@@ -186,7 +236,7 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                             $publicacion['id'],
                         ]);
                     }
-                    foreach (['facebook', 'instagram', 'linkedin'] as $redPersist) {
+                    foreach ($ordenRedes as $redPersist) {
                         if (!array_key_exists('copia_' . $redPersist, $_POST)) {
                             continue;
                         }
@@ -336,9 +386,10 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                         ")->execute([$ofertaId, $tituloSeo, $resumenSeo, $etiquetas, $contenidoHtml]);
                                     }
 
-                                    // Una pieza por plataforma con el mismo copy (se puede personalizar después)
-                                    $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ?")->execute([$ofertaId]);
-                                    foreach (['facebook', 'instagram', 'linkedin'] as $plataforma) {
+                                    // Una pieza por plataforma de feed con el mismo copy (se puede personalizar después).
+                                    // Las historias no se tocan: se generan desde su propia pestaña.
+                                    $pdo->prepare("DELETE FROM piezas_redes_sociales WHERE oferta_id = ? AND plataforma IN ('facebook','instagram','linkedin')")->execute([$ofertaId]);
+                                    foreach ($redesFeed as $plataforma) {
                                         $copia = trim((string)($copiasRedes[$plataforma] ?? ''));
                                         if ($copia === '') {
                                             $copia = '[ENLACE_AL_BLOG]';
@@ -770,8 +821,6 @@ ui_start(
 
 <?php if ($oferta): ?>
 <?php
-$ordenRedes = ['facebook', 'instagram', 'linkedin'];
-$labelsRed = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn'];
 $blogEnviado = $publicacion && ($publicacion['estado_blogger'] ?? '') === 'publicado';
 $blogBloqueado = !empty($oferta['url_blog']) || $blogEnviado;
 $portadaRuta = COVERS_DIR . '/' . $ofertaId . '_portada.jpg';
@@ -782,14 +831,15 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 <form method="POST" action="editar.php?oferta_id=<?= h($oferta['id']) ?>" id="oferta-form">
     <input type="hidden" name="oferta_id" value="<?= h($oferta['id']) ?>">
 
-    <div class="tabs-wrap">
+    <div class="tabs-wrap tabs-wrap--sticky">
         <nav class="tabs" role="tablist" aria-label="Secciones de la oferta">
             <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="datos">Datos de la oferta</button>
             <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="blog">Artículo para el blog</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="facebook">Artículo para Facebook</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="instagram">Artículo para Instagram</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="linkedin">Artículo para LinkedIn</button>
+            <?php foreach ($tabsRedes as $tabId => $tabLabel): ?>
+                <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="<?= h($tabId) ?>"><?= h($tabLabel) ?></button>
+            <?php endforeach; ?>
         </nav>
+    </div>
 
         <div class="tab-panels">
             <!-- ================= DATOS DE LA OFERTA (incluye imagen original) ================= -->
@@ -821,7 +871,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     <div class="datos-form">
                         <div class="grid-2">
                     <div class="field">
-                        <label class="label" for="titulo_puesto">Puesto <span class="req">Obligatorio</span></label>
+                        <label class="label" for="titulo_puesto">Puesto <span class="req" aria-hidden="true">(*)</span></label>
                         <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
                     </div>
                     <div class="field">
@@ -843,7 +893,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 </div>
                 <div class="grid-2">
                     <div class="field">
-                        <label class="label" for="localidad">Localidad <span class="req">Obligatorio</span></label>
+                        <label class="label" for="localidad">Localidad <span class="req" aria-hidden="true">(*)</span></label>
                         <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
                     </div>
                     <div class="field">
@@ -990,6 +1040,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
             <?php foreach ($ordenRedes as $i => $red): ?>
                 <?php
                 $labelRed = $labelsRed[$red];
+                $esHistoria = in_array($red, ['facebook_historia', 'instagram_historia'], true);
                 $pieza = $piezas[$red] ?? null;
                 $textoCopia = (string)($pieza['texto_copia'] ?? '');
                 $archivoImagen = (string)($pieza['archivo_imagen'] ?? ($ofertaId . '_' . $red . '.jpg'));
@@ -1000,12 +1051,16 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 $piezaPublicada = $estadoPieza === 'publicado';
                 $piezaEnviada = $estadoPieza === 'enviado_make';
                 ?>
-                <div class="tab-panel" id="panel-<?= h($red) ?>">
+                <div class="tab-panel<?= $esHistoria ? ' tab-panel--historia' : '' ?>" id="panel-<?= h($red) ?>">
                     <div class="panel-head">
-                        <h2 class="panel-title">Artículo para <?= h($labelRed) ?></h2>
+                        <h2 class="panel-title"><?= $esHistoria ? h($labelRed) : 'Artículo para ' . h($labelRed) ?></h2>
                         <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
                     </div>
+                    <?php if ($esHistoria): ?>
+                        <p class="panel-lead">Generá el texto y la imagen vertical (1080×1920) para esta historia. Se guarda como pieza independiente y se envía a Make con la plataforma «<?= h($red) ?>».</p>
+                    <?php else: ?>
                         <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
+                    <?php endif; ?>
 
                         <div class="toolbar">
                             <button type="submit" name="accion" value="generar_<?= h($red) ?>" class="btn">Generar otro texto con IA</button>
@@ -1036,7 +1091,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                         </div>
 
                         <div class="field">
-                            <label class="label" for="copia_<?= h($red) ?>">Descripción o copy</label>
+                            <label class="label" for="copia_<?= h($red) ?>"><?= $esHistoria ? 'Texto para la historia' : 'Descripción o copy' ?></label>
                             <textarea id="copia_<?= h($red) ?>" name="copia_<?= h($red) ?>" rows="6" placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
                         </div>
 
@@ -1051,14 +1106,13 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                             <div class="media-empty">Sin generar</div>
                                         <?php endif; ?>
                                     </div>
-                                    <figcaption><span><?= h($labelRed) ?></span><span>Redes</span></figcaption>
+                                    <figcaption><span><?= h($labelRed) ?></span><span><?= $esHistoria ? 'Historia' : 'Redes' ?></span></figcaption>
                                 </figure>
                             </div>
                         </div>
                 </div>
             <?php endforeach; ?>
         </div>
-    </div>
 </form>
 <?php endif; ?>
 

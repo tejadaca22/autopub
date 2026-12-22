@@ -116,7 +116,7 @@ function logEvent(string $accion, string $detalle = ''): void
 // --- Asegurar directorios ---
 function ensureDirs(): void
 {
-    foreach ([UPLOADS_DIR, COVERS_DIR, SOCIAL_DIR . '/facebook', SOCIAL_DIR . '/instagram', SOCIAL_DIR . '/linkedin', TEMP_DIR, LOGS_DIR] as $dir) {
+    foreach ([UPLOADS_DIR, COVERS_DIR, SOCIAL_DIR . '/facebook', SOCIAL_DIR . '/instagram', SOCIAL_DIR . '/linkedin', SOCIAL_DIR . '/facebook_historia', SOCIAL_DIR . '/instagram_historia', TEMP_DIR, LOGS_DIR] as $dir) {
         if (!is_dir($dir)) {
             @mkdir($dir, 0755, true);
         }

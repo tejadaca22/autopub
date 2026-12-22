@@ -9,6 +9,8 @@ Un solo webhook recibe la pieza enviada desde Autopub y un Router decide la red 
 | `facebook` | Facebook Pages → Create a Post with Photos | Página de Facebook |
 | `instagram` | Instagram for Business → Create a Photo Post | Cuenta profesional de Instagram |
 | `linkedin` | LinkedIn → Create a Company Image Post | Página de empresa de LinkedIn |
+| `facebook_historia` | HTTP → Make a request (Meta Graph API, 2 pasos) | Historia de la página de Facebook |
+| `instagram_historia` | HTTP → Make a request (Meta Graph API, 2 pasos) | Historia de la cuenta profesional de Instagram |
 
 Cada ruta termina en **Webhooks → Webhook Response** (HTTP 200 + JSON), que es lo que ve el popup de `editar.php` y lo que permite marcar `enviado_make` solo si Make respondió 2xx.
 
@@ -48,6 +50,39 @@ El blueprint trae los módulos sin conexión y con IDs de ejemplo (`REPLACE_...`
 - **Company**: elegir la página de empresa (reemplaza `REPLACE_LINKEDIN_ORG_ID`).
 - `Image URL` ya está mapeado a `{{1.url_imagen}}`, `Content` a `{{1.texto_copia}}` y `Title` a `{{1.titulo_puesto}}`.
 - Si en cambio se quiere publicar en un **perfil personal**, hay que reemplazar este módulo por **LinkedIn → Create a User Image Post** y conectar tu perfil. Ese módulo normalmente pide el archivo binario de la imagen: agregar antes **HTTP → Get a file** con la URL `{{1.url_imagen}}` y mapear ese archivo. (La ruta actual está armada para página de empresa porque acepta directamente la URL pública.)
+
+## Historias (Facebook e Instagram)
+
+Make no tiene un módulo nativo para publicar historias, por lo que se usan **módulos HTTP → Make a request** contra Meta Graph API en 2 pasos. En el Router del escenario agregar dos rutas nuevas filtrando `{{1.plataforma}}`:
+
+- `facebook_historia`
+- `instagram_historia`
+
+### Ruta `instagram_historia`
+1. **HTTP → Make a request**: `POST https://graph.facebook.com/v21.0/{{IG_USER_ID}}/media`
+   - Query/body: `media_type=STORIES`, `image_url={{1.url_imagen}}`, `access_token={{IG_TOKEN}}`.
+   - Guardar el `id` de la respuesta (creation ID).
+2. **HTTP → Make a request**: `POST https://graph.facebook.com/v21.0/{{IG_USER_ID}}/media_publish`
+   - Body: `creation_id=<id del paso 1>`, `access_token={{IG_TOKEN}}`.
+3. **Webhooks → Webhook Response** (HTTP 200 + JSON):
+   ```json
+   {"success": true, "plataforma": "instagram_historia", "post_id": "<id de media_publish>"}
+   ```
+   Con `success: true`, `plataforma` coincidente e `id`/`post_id`, Autopub marca la pieza como `publicado` automáticamente.
+
+Requisitos: cuenta profesional de Instagram vinculada a una página de Facebook; imagen JPEG vertical 1080×1920 en URL pública (Autopub la sirve en `/generado/social/instagram_historia/...`). La historia dura 24 h y la API no permite agregar un sticker de enlace clickeable ni un caption: `texto_copia` viaja en el payload como referencia editable (Autopub lo guarda y permite copiarlo), pero la historia se publica con la imagen vertical, que ya incluye puesto, localidad y CTA al blog.
+
+### Ruta `facebook_historia`
+1. **HTTP → Make a request**: `POST https://graph.facebook.com/v21.0/{{PAGE_ID}}/photo_stories`
+   - Body: `photo_url={{1.url_imagen}}`, `access_token={{PAGE_TOKEN}}` (según la versión vigente de Graph API; alternativamente subir la foto con `published=false` y usar el `photo_id`).
+2. **Webhooks → Webhook Response** (HTTP 200 + JSON):
+   ```json
+   {"success": true, "plataforma": "facebook_historia", "post_id": "<post_id devuelto por Meta>"}
+   ```
+
+Requisitos: la imagen debe ser vertical 1080×1920, pública y **no usada previamente en el feed de la página**; permiso `pages_manage_posts` en el token de página. Dura 24 h y no admite sticker de enlace clickeable.
+
+> Nota: los tokens de Meta pueden ser de larga duración o renovarse con un módulo aparte; evitá exponerlos en el blueprint. Ajustá la versión de Graph API (`v21.0` es solo ejemplo) a la vigente en tu app de Meta.
 
 ## Activar y probar
 

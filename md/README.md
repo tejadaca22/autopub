@@ -231,6 +231,7 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
    }
    ```
 5. En Make: usar los datos para publicar en Facebook/Instagram/LinkedIn (Meta requiere que `url_imagen` sea pública y accesible). Terminar el escenario con un módulo **Webhook Response** (HTTP 200 + JSON); la respuesta se muestra en el popup de `editar.php`.
+   - Para **historias** (`plataforma: facebook_historia` o `instagram_historia`), el escenario necesita rutas propias con módulos HTTP contra Meta Graph API (Make no tiene módulo nativo de historias). Autopub ya envía el texto, la URL pública de la imagen vertical 1080×1920 y la plataforma; ver `make/README.md` → **Historias**.
 6. Si Make responde 2xx con un JSON que confirma la publicación (`success: true` + `id`, `post_id` o `urn`), la pieza pasa automáticamente a `publicado` y el ID queda en `log_ejecucion`. Si Make responde 2xx pero sin ID (por ejemplo `Accepted`), la pieza queda en `enviado_make` y se confirma a mano con **"Marcar como publicada"**.
 7. Para verificar la firma HMAC en n8n: nodo Crypto → HMAC SHA256 del body raw con `WEBHOOK_SECRET` y comparar con `X-Autopub-Signature`. En Make, el Webhook puede validarse con una URL larga y secreta; si se requiere HMAC estricto, usar un módulo HTTP intermedio o n8n.
 
@@ -325,12 +326,39 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ---
 
-## Cambios `subir.php` — oferta de trabajo y recurso de portada
+## Cambios UI — `subir.php`, `editar.php`, historias y tabs sticky
 
-- ✅ Label **"Captura de imagen"** → **"Oferta de trabajo"** (sigue siendo obligatorio).
-- ✅ Nuevo campo opcional **"Recurso de imagen para portada"** (`recurso_portada`): acepta JPG, PNG o WEBP, se guarda en `uploads/originals/portada_*.ext` y su nombre en la columna `ofertas_laborales.recurso_portada`.
-- ✅ `subir.php` verifica `information_schema.COLUMNS` y crea la columna `recurso_portada` con `ALTER TABLE` solo si falta (si el usuario de BD no tiene permiso, la oferta se guarda igual sin el recurso y queda logueado).
+### `subir.php` — carga de oferta
+- ✅ Label **"Captura de imagen"** → **"Oferta de trabajo"**, marcado solo con `(*)` en color (`.req`, `aria-hidden="true"`); se quitó la etiqueta "Obligatorio".
+- ✅ Nuevo campo opcional **"Recurso de imagen para portada"** (`recurso_portada`): acepta JPG, PNG o WEBP, se guarda en `uploads/originals/portada_*.ext` y su nombre en la columna `ofertas_laborales.recurso_portada`. No muestra ninguna etiqueta de obligatoriedad (se quitó "Opcional").
+- ✅ **"Oferta de trabajo"** y **"Recurso de imagen para portada"** se muestran en una misma fila de 2 columnas (`.grid-2`, `align-items: stretch`, ambos `file-drop` con `flex: 1` para igualar altura); en pantallas ≤720px colapsan a 1 columna.
+- ✅ Campos obligatorios (Oferta de trabajo, Fuente) usan solo `(*)` en color; campos opcionales (fecha, horario, recurso de portada) sin etiquetas de obligatoriedad.
+- ✅ `subir.php` verifica `information_schema.COLUMNS` y crea la columna `recurso_portada` con `ALTER TABLE` solo si falta (si el usuario de BD no tiene permiso, la oferta se guarda igual sin el recurso y queda logueado). Al eliminar la oferta también se borra el archivo del recurso.
 - ✅ `gitignore/database.sql` incluye la columna `recurso_portada VARCHAR(500) DEFAULT NULL`.
+- ✅ JS `bindFileTitle` mantiene `id="imagen"` / `fd-title` y `id="recurso_portada"` / `fd-title-portada` para mostrar el nombre del archivo elegido.
+
+### `editar.php` y general — labels obligatorios/opcionales
+- ✅ En **Datos de la oferta**, Puesto y Localidad usan `(*)` en color en lugar de "Obligatorio".
+- ✅ Los campos opcionales no muestran etiqueta "Opcional" de ningún tipo (solo su label normal).
+- ✅ `.req` en `assets/app.css` pasa de píldora con borde a texto `(*)` en color acento, sin fondo ni caja.
+
+### `editar.php` — Historias de Facebook e Instagram
+- ✅ Nuevas pestañas **"Historia de Facebook"** (`facebook_historia`) e **"Historia de Instagram"** (`instagram_historia`), con el mismo flujo que las redes de feed: Generar texto con IA, Guardar cambios, Publicar en Make, Marcar como publicada, Copiar texto y Descargar imagen.
+- ✅ Cada historia es una pieza independiente en `piezas_redes_sociales` con `plataforma` = `facebook_historia` / `instagram_historia` y texto propio. Se generan con los prompts editables `prompt_facebook_historia` y `prompt_instagram_historia` (Administración → Prompts de IA).
+- ✅ Imagen vertical **1080×1920** generada con PHP GD en `generado/social/facebook_historia/<id>_facebook_historia.jpg` e `generado/social/instagram_historia/<id>_instagram_historia.jpg`; en su pestaña se muestra más angosta (`.tab-panel--historia`). La composición vertical deja libres las zonas de UI de Meta arriba y abajo.
+- ✅ `editar_asegurar_plataformas_historia()` consulta `information_schema.COLUMNS` y amplía el `ENUM` de `piezas_redes_sociales.plataforma` solo si faltan los valores nuevos (`facebook_historia`, `instagram_historia`); si no hay permisos, registra `migracion_error` sin romper la carga.
+- ✅ **"Generar blog + 3 redes (1 IA)"** no toca las historias: cada historia se genera desde su propia pestaña.
+- ✅ Al enviar una historia a Make, el payload usa `plataforma: facebook_historia|instagram_historia` y `url_imagen` pública bajo `/generado/social/<plataforma>/...`; el auto-marcado a `publicado` funciona igual si Make devuelve `success: true` + plataforma coincidente + ID (`post_id`, `id`, `urn`, `publicacion_id`).
+- ✅ `webhook-make.php` y `MakeClient` aceptan las dos plataformas nuevas; `index.php` limpia también los archivos de historias al eliminar una oferta.
+- ✅ `gitignore/database.sql` actualiza el `ENUM` de `plataforma`; `config.php` y `gitignore/config.example.php` crean los directorios `facebook_historia` e `instagram_historia`.
+
+### `assets/app.css` — barra de tabs sticky
+- ✅ `.tabs-wrap--sticky`: `position: sticky; top: 10px` en escritorio y `top: 66px` en ≤900px (debajo del rail móvil sticky de ~59px), `z-index: 40`, fondo casi opaco (`.985/.99`) con `backdrop-filter: blur(14px)`, borde, sombra y padding interior para que el scroll horizontal de tabs no toque el borde.
+- ✅ `.datos-media` en `top: 86px` para quedar debajo de la barra sticky sin superponerse.
+- ✅ Ajuste responsive de `.tab-panel--historia .media-grid--single` (300px en escritorio, 260px en ≤720px).
+
+### Make — historias
+- Make no tiene módulo nativo de historias: agregar en el escenario las rutas `facebook_historia` e `instagram_historia` con módulos HTTP contra Meta Graph API en 2 pasos (crear contenedor + publicar). Ver detalle y requisitos en `make/README.md`.
 
 ---
 
@@ -374,8 +402,8 @@ Grupo **Administración** con dos subpáginas:
 - **APIs de IA** (`admin-api.php`)
 
 ### Prompts por canal
-- Hay **4 contenedores independientes**: Blog, Facebook, Instagram y LinkedIn (cada canal tiene formato, tono y largo distintos, por eso se editan por separado).
-- Cada uno se guarda en la tabla `configuracion` con clave `prompt_blog`, `prompt_facebook`, `prompt_instagram`, `prompt_linkedin`. Si no hay nada guardado, se usa el prompt predeterminado del código (`clases/Ajustes.php`).
+- Hay **6 contenedores independientes**: Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram (cada canal tiene formato, tono y largo distintos, por eso se editan por separado).
+- Cada uno se guarda en la tabla `configuracion` con clave `prompt_blog`, `prompt_facebook`, `prompt_instagram`, `prompt_linkedin`, `prompt_facebook_historia` e `prompt_instagram_historia`. Si no hay nada guardado, se usa el prompt predeterminado del código (`clases/Ajustes.php`).
 - Placeholders disponibles: `{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{localidad_mayusculas}}`, `{{descripcion}}`, `{{tareas}}`, `{{requisitos}}`, `{{info_extra}}`, `{{como_postularse}}`, `{{fuente}}`, `{{url_blog}}`, `{{plataforma}}`, `{{empresa_conocida}}`, `{{aviso_pago}}`, `{{fecha_publicacion}}`, `{{horario_publicacion}}`.
 - Al generar, el sistema arma: **instrucciones editables + bloque de datos de la oferta + esquema JSON de respuesta**. El bloque de datos y el JSON no se editan desde la UI y garantizan que la respuesta se pueda interpretar.
 - La generación "todo" (`subir.php` y `editar.php`) hace **una llamada por canal** para respetar cada prompt.

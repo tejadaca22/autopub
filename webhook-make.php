@@ -3,7 +3,7 @@
 // Autopub - Webhook para Make / n8n / otras
 // Envía datos de una oferta a una URL de webhook.
 // Compatibilidad: sin parámetros envía la oferta completa.
-// Con ?plataforma=facebook|instagram|linkedin envía solo esa pieza.
+// Con ?plataforma=facebook|instagram|linkedin|facebook_historia|instagram_historia envía solo esa pieza.
 // ============================================
 
 declare(strict_types=1);
@@ -49,8 +49,9 @@ try {
 
     $plataforma = (string)(filter_input(INPUT_GET, 'plataforma', FILTER_SANITIZE_SPECIAL_CHARS) ?? '');
 
+    $plataformasValidas = ['facebook', 'instagram', 'linkedin', 'facebook_historia', 'instagram_historia'];
     if ($plataforma !== '') {
-        if (!in_array($plataforma, ['facebook', 'instagram', 'linkedin'], true)) {
+        if (!in_array($plataforma, $plataformasValidas, true)) {
             http_response_code(400);
             echo json_encode(['success' => false, 'error' => 'Plataforma inválida']);
             exit;

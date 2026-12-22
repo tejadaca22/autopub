@@ -23,7 +23,7 @@ class ImageComposer
 
     private function asegurarDirectorios(): void
     {
-        foreach ([COVERS_DIR, SOCIAL_DIR . '/facebook', SOCIAL_DIR . '/instagram', SOCIAL_DIR . '/linkedin'] as $dir) {
+        foreach ([COVERS_DIR, SOCIAL_DIR . '/facebook', SOCIAL_DIR . '/instagram', SOCIAL_DIR . '/linkedin', SOCIAL_DIR . '/facebook_historia', SOCIAL_DIR . '/instagram_historia'] as $dir) {
             if (!is_dir($dir)) {
                 @mkdir($dir, 0755, true);
             }
@@ -109,6 +109,24 @@ class ImageComposer
                 'eyebrow' => 'OPORTUNIDAD LABORAL // LINKEDIN',
                 'tamanos' => [44, 40, 36, 32, 28, 24, 20],
             ],
+            'facebook_historia' => [
+                'ruta' => $this->socialDir . '/facebook_historia/' . $ofertaId . '_facebook_historia.jpg',
+                'w' => 1080, 'h' => 1920,
+                'fondo1' => [6, 20, 48], 'fondo2' => [12, 70, 130],
+                'acento' => [125, 227, 255], 'claro' => [235, 245, 255],
+                'cta' => 'Mirá la oferta en el blog',
+                'eyebrow' => 'OFERTA LABORAL // HISTORIA FACEBOOK',
+                'tamanos' => [72, 64, 56, 48, 42, 36, 30],
+            ],
+            'instagram_historia' => [
+                'ruta' => $this->socialDir . '/instagram_historia/' . $ofertaId . '_instagram_historia.jpg',
+                'w' => 1080, 'h' => 1920,
+                'fondo1' => [12, 10, 30], 'fondo2' => [78, 24, 92],
+                'acento' => [255, 180, 84], 'claro' => [250, 235, 250],
+                'cta' => 'Link en el blog',
+                'eyebrow' => 'OFERTA LABORAL // HISTORIA INSTAGRAM',
+                'tamanos' => [72, 64, 56, 48, 42, 36, 30],
+            ],
         ];
 
         if (!isset($config[$plataforma])) {
@@ -172,9 +190,12 @@ class ImageComposer
         $fuente = $this->buscarFuente();
         $titulo = $this->mayusculas($puesto);
 
+        // Las historias (vertical 9:16) dejan libres las zonas de UI de Meta arriba y abajo.
+        $esVertical = $h >= (int)round($w * 1.5);
+
         // Etiqueta superior
         $eyebrowX = (int)round($w * 0.06);
-        $eyebrowY = (int)round($h * 0.12);
+        $eyebrowY = (int)round($h * ($esVertical ? 0.13 : 0.12));
         $this->dibujarTexto($img, $fuente, 17, 2, $eyebrowX, $eyebrowY, $cAcento, $eyebrow);
 
         // Título (auto-ajuste de tamaño para que entre en el ancho)
@@ -190,12 +211,12 @@ class ImageComposer
         $gdTitulo = $this->gdEquivalente($tamano);
         [$anchoTitulo] = $this->dimensionesTexto($fuente, $tamano, $gdTitulo, $titulo);
 
-        $yTitulo = (int)round($h * 0.52);
+        $yTitulo = (int)round($h * ($esVertical ? 0.42 : 0.52));
         $xTitulo = (int)round(($w - $anchoTitulo) / 2);
         $this->dibujarTexto($img, $fuente, $tamano, $gdTitulo, $xTitulo, $yTitulo, $cTexto, $titulo);
 
         // Línea de acento bajo el título
-        $lineaY = $yTitulo + (int)round($h * 0.045);
+        $lineaY = $yTitulo + (int)round($h * ($esVertical ? 0.035 : 0.045));
         $mitadLinea = (int)round($w * 0.055);
         imagefilledrectangle($img, (int)($w / 2) - $mitadLinea, $lineaY, (int)($w / 2) + $mitadLinea, $lineaY + 3, $cAcento);
 
@@ -208,7 +229,7 @@ class ImageComposer
                 $tamanoLugar = 22;
                 [$wLugar] = $this->dimensionesTexto($fuente, $tamanoLugar, 4, $textoLugar);
             }
-            $yLugar = $lineaY + (int)round($h * 0.11);
+            $yLugar = $lineaY + (int)round($h * ($esVertical ? 0.07 : 0.11));
             $this->dibujarTexto($img, $fuente, $tamanoLugar, 4, (int)round(($w - $wLugar) / 2), $yLugar, $cClaro, $textoLugar);
         }
 
@@ -221,7 +242,7 @@ class ImageComposer
             $gdCta = 4;
             [$anchoCta] = $this->dimensionesTexto($fuente, $tamanoCta, $gdCta, $cta);
         }
-        $yCta = $h - (int)round($h * 0.09);
+        $yCta = $h - (int)round($h * ($esVertical ? 0.21 : 0.09));
         $this->dibujarTexto($img, $fuente, $tamanoCta, $gdCta, (int)round(($w - $anchoCta) / 2), $yCta, $cAcento, $cta);
 
         // Guardar

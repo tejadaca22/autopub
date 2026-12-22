@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS `publicaciones_blog` (
 CREATE TABLE IF NOT EXISTS `piezas_redes_sociales` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `oferta_id` INT UNSIGNED NOT NULL,
-    `plataforma` ENUM('facebook','instagram','linkedin') NOT NULL,
+    `plataforma` ENUM('facebook','instagram','linkedin','facebook_historia','instagram_historia') NOT NULL,
     `archivo_imagen` VARCHAR(500) NOT NULL,
     `texto_copia` TEXT NOT NULL,
     `estado` ENUM('generado','descargado','enviado_make','publicado') NOT NULL DEFAULT 'generado',

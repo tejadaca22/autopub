@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo = db();
             $idsUnicos = array_values(array_unique($idsLote));
             $plazos = implode(',', array_fill(0, count($idsUnicos), '?'));
-            $stmt = $pdo->prepare("SELECT id, titulo_puesto, imagen_original FROM ofertas_laborales WHERE id IN ($plazos)");
+            $stmt = $pdo->prepare("SELECT * FROM ofertas_laborales WHERE id IN ($plazos)");
             $stmt->execute($idsUnicos);
             $ofertasEliminar = $stmt->fetchAll();
 
@@ -74,8 +74,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!empty($ofertaEliminar['imagen_original'])) {
                     @unlink(UPLOADS_DIR . '/' . basename((string)$ofertaEliminar['imagen_original']));
                 }
+                if (!empty($ofertaEliminar['recurso_portada'])) {
+                    @unlink(UPLOADS_DIR . '/' . basename((string)$ofertaEliminar['recurso_portada']));
+                }
                 @unlink(COVERS_DIR . '/' . $ofertaEliminar['id'] . '_portada.jpg');
-                foreach (['facebook', 'instagram', 'linkedin'] as $red) {
+                foreach (['facebook', 'facebook_historia', 'instagram', 'instagram_historia', 'linkedin'] as $red) {
                     @unlink(SOCIAL_DIR . '/' . $red . '/' . $ofertaEliminar['id'] . '_' . $red . '.jpg');
                 }
                 @unlink(TEMP_DIR . '/feed_baseline_' . $ofertaEliminar['id'] . '.json');

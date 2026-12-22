@@ -13,10 +13,12 @@ const AJUSTES_CLAVE_API_TEXTO  = 'ia_api_key_texto';
 const AJUSTES_CLAVE_API_IMAGEN = 'ia_api_key_imagen';
 
 const AJUSTES_CANALES = [
-    'blog'      => 'Blog',
-    'facebook'  => 'Facebook',
-    'instagram' => 'Instagram',
-    'linkedin'  => 'LinkedIn',
+    'blog'               => 'Blog',
+    'facebook'           => 'Facebook',
+    'instagram'          => 'Instagram',
+    'linkedin'           => 'LinkedIn',
+    'facebook_historia'  => 'Historia de Facebook',
+    'instagram_historia' => 'Historia de Instagram',
 ];
 
 /**
@@ -108,10 +110,12 @@ function ajustes_clave_prompt(string $canal): string
 function ajustes_prompt_default(string $canal): string
 {
     return match ($canal) {
-        'facebook'  => ajustes_prompt_default_facebook(),
-        'instagram' => ajustes_prompt_default_instagram(),
-        'linkedin'  => ajustes_prompt_default_linkedin(),
-        default     => ajustes_prompt_default_blog(),
+        'facebook'           => ajustes_prompt_default_facebook(),
+        'instagram'          => ajustes_prompt_default_instagram(),
+        'linkedin'           => ajustes_prompt_default_linkedin(),
+        'facebook_historia'  => ajustes_prompt_default_facebook_historia(),
+        'instagram_historia' => ajustes_prompt_default_instagram_historia(),
+        default              => ajustes_prompt_default_blog(),
     };
 }
 
@@ -498,6 +502,52 @@ Reglas:
 - Resumen de 2-3 líneas: NO listes funciones ni requisitos completos.
 - Escribí el enlace EXACTAMENTE como {{url_blog}} (si dice [ENLACE_AL_BLOG], dejalo así).
 - 3 a 5 hashtags relevantes, sin espacios, con #.
+- NUNCA incluyas email, teléfono, instrucciones de postulación ni datos de contacto.
+TXT;
+}
+
+function ajustes_prompt_default_facebook_historia(): string
+{
+    return <<<'TXT'
+Sos redactor de contenido para Historias de Facebook especializado en ofertas laborales.
+Generá un texto BREVE para acompañar una historia vertical de una oferta laboral usando SOLO los datos de la oferta.
+
+Formato esperado:
+🚨 ¡TRABAJO EN {{localidad_mayusculas}}! 📍
+
+{{empresa}} busca {{puesto}}. Texto de 1-2 líneas, claro y directo.
+
+👉 Mirá la oferta en el blog
+{{url_blog}}
+
+Reglas:
+- Texto muy corto: máximo 2 líneas de resumen (las historias se leen en segundos).
+- Mencioná empresa, puesto y localidad. Si no hay empresa, redactá sin inventarla.
+- Tono cercano y entusiasta, podés usar 2-3 emojis.
+- Escribí el enlace EXACTAMENTE como {{url_blog}} (si dice [ENLACE_AL_BLOG], dejalo así).
+- NUNCA incluyas email, teléfono, instrucciones de postulación ni datos de contacto.
+TXT;
+}
+
+function ajustes_prompt_default_instagram_historia(): string
+{
+    return <<<'TXT'
+Sos redactor de contenido para Historias de Instagram especializado en ofertas laborales.
+Generá un texto BREVE para acompañar una historia vertical de una oferta laboral usando SOLO los datos de la oferta.
+
+Formato esperado:
+🚨 ¡TRABAJO EN {{localidad_mayusculas}}! 📍
+
+{{empresa}} está buscando {{puesto}}. Texto de 1-2 líneas, visual y directo.
+
+👉 Link en bio o en el blog
+{{url_blog}}
+
+Reglas:
+- Texto muy corto: máximo 2 líneas de resumen (las historias se leen en segundos).
+- Mencioná empresa, puesto y localidad. Si no hay empresa, redactá sin inventarla.
+- Tono visual, fresco y directo, con 2-4 emojis sin saturar.
+- Escribí el enlace EXACTAMENTE como {{url_blog}} (si dice [ENLACE_AL_BLOG], dejalo así).
 - NUNCA incluyas email, teléfono, instrucciones de postulación ni datos de contacto.
 TXT;
 }

@@ -133,13 +133,14 @@ PROMPT;
      * Nunca incluye datos de postulación ni contacto: solo resumen + localidad + CTA al blog.
      *
      * @param array  $oferta     Datos de la oferta laboral
-     * @param string $plataforma facebook | instagram | linkedin
+     * @param string $plataforma facebook | instagram | linkedin | facebook_historia | instagram_historia
      * @param string $urlBlog    URL del artículo en el blog o placeholder [ENLACE_AL_BLOG]
      * @return array{success: bool, data: array|null, error: string|null}
      */
     public function redactarCopiaRed(array $oferta, string $plataforma, string $urlBlog = '[ENLACE_AL_BLOG]', string $model = OPENROUTER_MODEL_TEXT): array
     {
-        $canal = in_array($plataforma, ['facebook', 'instagram', 'linkedin'], true) ? $plataforma : 'facebook';
+        $canalesRed = ['facebook', 'instagram', 'linkedin', 'facebook_historia', 'instagram_historia'];
+        $canal = in_array($plataforma, $canalesRed, true) ? $plataforma : 'facebook';
         $prompt = ajustes_prompt_completo($canal, $oferta, $urlBlog);
 
         return $this->solicitarJson($prompt, $model, 900, 0.4);
