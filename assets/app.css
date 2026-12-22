@@ -31,6 +31,7 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: clip;
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.6;
@@ -1131,20 +1132,24 @@ textarea::placeholder { color: var(--dim); }
 }
 .accordion-body > .panel-lead { margin-top: 18px; }
 
-/* ---------- Barra de pestañas plana, ancho completo (editar) ---------- */
+/* ---------- Barra de pestañas sticky, full-width, alineada al contenido ---------- */
 .tabs-wrap {
-  position: static;
-  width: 100%;
-  margin: 0 0 24px;
-  padding: 0;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  width: calc(100vw - 250px);
+  margin: 0 0 24px calc(-1 * clamp(18px, 4vw, 54px));
+  padding: 0 clamp(18px, 4vw, 54px);
   border: 0;
+  border-left: 0;
+  border-right: 0;
   border-radius: 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(10, 22, 34, .92), rgba(5, 11, 18, .95));
+  background: rgba(5, 11, 18, .92);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   box-shadow: none;
-  backdrop-filter: none;
-  z-index: auto;
 }
 .tabs {
   display: flex;
@@ -1180,6 +1185,23 @@ textarea::placeholder { color: var(--dim); }
 .tab-btn.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
+}
+
+@media (max-width: 1150px) {
+  .tabs-wrap .tabs { flex-wrap: wrap; }
+  .tab-btn {
+    height: 38px;
+    padding: 0 12px;
+    font-size: .84rem;
+  }
+}
+@media (max-width: 900px) {
+  .tabs-wrap {
+    top: 59px;
+    width: 100vw;
+    margin-left: -18px;
+    padding: 0 18px;
+  }
 }
 
 .tab-panels { display: block; gap: 0; }

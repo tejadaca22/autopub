@@ -326,14 +326,15 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ---
 
-## Cambios UI — barra de pestañas plana, ancho completo (editar.php)
+## Cambios UI — barra de pestañas sticky, full-width (editar.php)
 
-- ✅ El navbar de pestañas (Oferta laboral, Blog, Facebook, Historia de Facebook, Instagram, Historia de Instagram, LinkedIn) dejó de ser una cápsula/tarjeta flotante y pasa a ser una **barra de navegación horizontal plana de ancho completo** (full-width).
-- ✅ Se eliminan border-radius, márgenes laterales y sombras; ocupa el 100% del ancho del contenedor `.main`, respetando internamente su padding horizontal para que el texto de las pestañas siga alineado a la izquierda con el título "Oferta #N" y la tarjeta "Datos de la oferta".
-- ✅ Fondo oscuro translúcido integrado al header; se quitan `border-left`/`border-right`; quedan únicamente `border-top` y `border-bottom` de 1px con baja opacidad (`var(--line)`).
-- ✅ Pestaña activa conserva texto en color acento (`var(--accent)`, cian/turquesa) con `border-bottom` de 2px en el mismo color, apoyada directamente sobre la línea divisoria inferior de la barra.
-- ✅ `position: static` (sin `fixed`/`sticky`), sin `z-index` ni `backdrop-filter`. Se elimina la clase `.tabs-wrap--sticky` y su lógica; en `editar.php` el contenedor pasa a `<div class="tabs-wrap">`.
-- ✅ `.tabs` sin scroll horizontal (`overflow: visible`, `flex-wrap: nowrap`, scrollbar oculto).
+- ✅ El navbar de pestañas (Oferta laboral, Blog, Facebook, Historia de Facebook, Instagram, Historia de Instagram, LinkedIn) es una **barra de navegación horizontal plana de ancho completo** (full-width).
+- ✅ **Sticky al scrollear**: `position: sticky; top: 0; z-index: 20` en escritorio, y `top: 59px` en ≤900px para quedar justo debajo del rail móvil sticky. Fondo oscuro translúcido (`rgba(5, 11, 18, .92)`) con `backdrop-filter: blur(14px)` (y `-webkit-backdrop-filter`) para que no se transparente el contenido de abajo.
+- ✅ **Full-width real**: `width: calc(100vw - 250px)` en escritorio (descuenta el rail lateral) y `width: 100vw` en ≤900px; `margin-left` negativo y `padding` horizontal iguales al padding de `.main` (`clamp(18px, 4vw, 54px)`, `18px` en móvil) para que las pestañas sigan alineadas con el título "Oferta #N" y la tarjeta "Datos de la oferta" sin cortarse a los costados.
+- ✅ `body { overflow-x: clip; }` evita scroll horizontal por el breakout de `100vw` sin crear un contenedor de scroll que rompa el `sticky` (los ancestros `.shell`, `.main` y `form` no tienen `overflow`).
+- ✅ Se mantienen `border-top`/`border-bottom` de 1px (`var(--line)`), sin border-left/right, sin border-radius ni sombras.
+- ✅ Pestaña activa conserva texto en color acento (`var(--accent)`, cian/turquesa) con `border-bottom` de 2px en el mismo color.
+- ✅ `.tabs` sin scroll horizontal (`overflow: visible`, `flex-wrap: nowrap`, scrollbar oculto); en ≤1150px las pestañas pasan a `flex-wrap: wrap` con botones más compactos.
 - ✅ `.tab-panels .tab-panel` se mantiene como tarjeta con borde, radius y sombra.
 
 ## Cambios UI — `subir.php`, `editar.php`, historias y tabs sticky
