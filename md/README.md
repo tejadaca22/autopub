@@ -326,6 +326,16 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ---
 
+## Cambios UI — barra de pestañas plana, ancho completo (editar.php)
+
+- ✅ El navbar de pestañas (Oferta laboral, Blog, Facebook, Historia de Facebook, Instagram, Historia de Instagram, LinkedIn) dejó de ser una cápsula/tarjeta flotante y pasa a ser una **barra de navegación horizontal plana de ancho completo** (full-width).
+- ✅ Se eliminan border-radius, márgenes laterales y sombras; ocupa el 100% del ancho del contenedor `.main`, respetando internamente su padding horizontal para que el texto de las pestañas siga alineado a la izquierda con el título "Oferta #N" y la tarjeta "Datos de la oferta".
+- ✅ Fondo oscuro translúcido integrado al header; se quitan `border-left`/`border-right`; quedan únicamente `border-top` y `border-bottom` de 1px con baja opacidad (`var(--line)`).
+- ✅ Pestaña activa conserva texto en color acento (`var(--accent)`, cian/turquesa) con `border-bottom` de 2px en el mismo color, apoyada directamente sobre la línea divisoria inferior de la barra.
+- ✅ `position: static` (sin `fixed`/`sticky`), sin `z-index` ni `backdrop-filter`. Se elimina la clase `.tabs-wrap--sticky` y su lógica; en `editar.php` el contenedor pasa a `<div class="tabs-wrap">`.
+- ✅ `.tabs` sin scroll horizontal (`overflow: visible`, `flex-wrap: nowrap`, scrollbar oculto).
+- ✅ `.tab-panels .tab-panel` se mantiene como tarjeta con borde, radius y sombra.
+
 ## Cambios UI — `subir.php`, `editar.php`, historias y tabs sticky
 
 ### `subir.php` — carga de oferta
