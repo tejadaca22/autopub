@@ -18,9 +18,10 @@ if (!$ofertaId) {
     $ofertaId = filter_input(INPUT_POST, 'oferta_id', FILTER_VALIDATE_INT);
 }
 
-if (!$ofertaId || WEBHOOK_URL === '') {
+$webhookUrl = ajustes_webhook_url();
+if (!$ofertaId || $webhookUrl === '') {
     http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'oferta_id requerido o WEBHOOK_URL no configurado']);
+    echo json_encode(['success' => false, 'error' => 'oferta_id requerido o URL del webhook no configurada']);
     exit;
 }
 
@@ -131,7 +132,7 @@ try {
 
     $ch = curl_init();
     curl_setopt_array($ch, [
-        CURLOPT_URL            => WEBHOOK_URL,
+        CURLOPT_URL            => $webhookUrl,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST           => true,
         CURLOPT_POSTFIELDS     => $json,
@@ -139,7 +140,7 @@ try {
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_HTTPHEADER     => [
             'Content-Type: application/json',
-            'X-Autopub-Signature: ' . hash_hmac('sha256', $json, WEBHOOK_SECRET),
+            'X-Autopub-Signature: ' . hash_hmac('sha256', $json, ajustes_webhook_secret()),
         ],
     ]);
 

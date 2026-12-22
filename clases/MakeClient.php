@@ -7,6 +7,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/Ajustes.php';
+
 final class MakeClient
 {
     /**
@@ -22,11 +24,12 @@ final class MakeClient
      */
     public static function enviarPieza(array $oferta, string $plataforma, array $pieza): array
     {
-        if (WEBHOOK_URL === '') {
+        $webhookUrl = ajustes_webhook_url();
+        if ($webhookUrl === '') {
             return [
                 'success'   => false,
                 'http_code' => 0,
-                'error'     => 'WEBHOOK_URL no está configurado.',
+                'error'     => 'URL del webhook no configurada (Administración → Webhook o .env).',
                 'response'  => '',
                 'json'      => null,
             ];
@@ -75,7 +78,7 @@ final class MakeClient
 
         try {
             curl_setopt_array($ch, [
-                CURLOPT_URL            => WEBHOOK_URL,
+                CURLOPT_URL            => $webhookUrl,
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST           => true,
                 CURLOPT_POSTFIELDS     => $json,
@@ -83,7 +86,7 @@ final class MakeClient
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_HTTPHEADER     => [
                     'Content-Type: application/json',
-                    'X-Autopub-Signature: ' . hash_hmac('sha256', $json, WEBHOOK_SECRET),
+                    'X-Autopub-Signature: ' . hash_hmac('sha256', $json, ajustes_webhook_secret()),
                 ],
             ]);
             $respuesta = curl_exec($ch);

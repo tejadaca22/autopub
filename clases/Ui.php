@@ -32,6 +32,7 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
     $navAdmin = [
         'admin-prompts' => ['href' => 'admin-prompts.php', 'idx' => 'A1', 'label' => 'Prompts de IA'],
         'admin-api'     => ['href' => 'admin-api.php', 'idx' => 'A2', 'label' => 'APIs de IA'],
+        'admin-webhook' => ['href' => 'admin-webhook.php', 'idx' => 'A3', 'label' => 'Webhook'],
     ];
     $favicon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050a10'/%3E%3Cpath d='M18 46 32 16l14 30M23 36h18' stroke='%233ce6c8' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
     ?>

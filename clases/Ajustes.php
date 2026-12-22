@@ -11,6 +11,8 @@ require_once __DIR__ . '/../config.php';
 
 const AJUSTES_CLAVE_API_TEXTO  = 'ia_api_key_texto';
 const AJUSTES_CLAVE_API_IMAGEN = 'ia_api_key_imagen';
+const AJUSTES_CLAVE_WEBHOOK_URL    = 'webhook_url';
+const AJUSTES_CLAVE_WEBHOOK_SECRET = 'webhook_secret';
 
 const AJUSTES_CANALES = [
     'blog'               => 'Blog',
@@ -392,6 +394,87 @@ function ajustes_probar_api_texto(string $apiKey): array
     }
 
     return ['ok' => true, 'mensaje' => $detalle];
+}
+
+// ------------------------------------------------------------------
+// Webhook (Make / n8n)
+// ------------------------------------------------------------------
+
+/**
+ * URL del webhook: la guardada en BD o, si no hay, la del .env.
+ */
+function ajustes_webhook_url(): string
+{
+    $guardada = trim(ajustes_get(AJUSTES_CLAVE_WEBHOOK_URL));
+    if ($guardada !== '') {
+        return $guardada;
+    }
+    return trim((string)WEBHOOK_URL);
+}
+
+function ajustes_webhook_url_origen(): string
+{
+    if (trim(ajustes_get(AJUSTES_CLAVE_WEBHOOK_URL)) !== '') {
+        return 'base de datos';
+    }
+    if (trim((string)WEBHOOK_URL) !== '') {
+        return '.env';
+    }
+    return 'sin configurar';
+}
+
+function ajustes_webhook_url_valida(string $url): bool
+{
+    $url = trim($url);
+    if ($url === '') {
+        return false;
+    }
+    $partes = parse_url($url);
+    if (!is_array($partes)) {
+        return false;
+    }
+    $scheme = strtolower((string)($partes['scheme'] ?? ''));
+    return in_array($scheme, ['http', 'https'], true) && !empty($partes['host']);
+}
+
+/**
+ * Secreto HMAC: el guardado en BD o, si no hay, el del .env.
+ */
+function ajustes_webhook_secret(): string
+{
+    $guardado = trim(ajustes_get(AJUSTES_CLAVE_WEBHOOK_SECRET));
+    if ($guardado !== '') {
+        return $guardado;
+    }
+    return trim((string)WEBHOOK_SECRET);
+}
+
+function ajustes_webhook_secret_origen(): string
+{
+    if (trim(ajustes_get(AJUSTES_CLAVE_WEBHOOK_SECRET)) !== '') {
+        return 'base de datos';
+    }
+    if (trim((string)WEBHOOK_SECRET) !== '') {
+        return '.env';
+    }
+    return 'sin configurar';
+}
+
+function ajustes_mascarar_url(string $url): string
+{
+    $url = trim($url);
+    if ($url === '') {
+        return '';
+    }
+    $partes = parse_url($url);
+    if (!is_array($partes) || empty($partes['host'])) {
+        return ajustes_mascarar($url);
+    }
+    $scheme = strtolower((string)($partes['scheme'] ?? 'https'));
+    $host = (string)$partes['host'];
+    $path = (string)($partes['path'] ?? '');
+    $cola = $path !== '' ? '…' . substr($path, -4) : '';
+    return $scheme . '://' . $host . $cola;
 }
 
 // ------------------------------------------------------------------

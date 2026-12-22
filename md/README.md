@@ -135,6 +135,7 @@ Estructura final en el servidor:
 ```
 public_html/
 ├── index.php, subir.php, editar.php, generar.php, vista-previa.php, publicar.php, descargar.php, webhook-make.php, cron.php
+├── admin-prompts.php, admin-api.php, admin-webhook.php
 ├── config.php, .htaccess
 ├── clases/
 ├── assets/
@@ -174,8 +175,8 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 | `BLOGGER_EMAIL_SECRETO` | Email secreto Blogger | `blog.secreto@blogger.com` |
 | `BLOG_URL` | URL del blog | `https://cta2022.blogspot.com/` |
 | `BLOG_FEED_URL` | Feed Atom del blog | `https://cta2022.blogspot.com/feeds/posts/default` |
-| `WEBHOOK_URL` | URL webhook Make/n8n | `https://hooks.make.com/...` |
-| `WEBHOOK_SECRET` | Secreto HMAC | `secreto123` |
+| `WEBHOOK_URL` | URL webhook Make/n8n (también configurable en Administración → Webhook) | `https://hooks.make.com/...` |
+| `WEBHOOK_SECRET` | Secreto HMAC (también configurable en Administración → Webhook) | `secreto123` |
 
 ---
 
@@ -203,11 +204,13 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 
 ### Opción B: Automatizado con Make / n8n
 1. En Make/n8n: crear un **Webhook** (Custom webhook) y copiar su URL pública.
-2. En el `.env` del servidor (fuera de `public_html`: `../autopub-config/.env`, o `../.env`, o `.env` en la raíz) agregar:
-   ```env
-   WEBHOOK_URL=https://hook...make.com/...
-   WEBHOOK_SECRET=un_texto_largo_y_aleatorio
-   ```
+2. Configurar la URL y el secreto desde el front-end: **Administración → Webhook** (`admin-webhook.php`) → pegar la URL y (opcional) el secreto HMAC → **Guardar webhook**. Se guarda en la tabla `configuracion` y tiene prioridad sobre el `.env`.
+   - Alternativa por `.env` del servidor (fuera de `public_html`: `../autopub-config/.env`, o `../.env`, o `.env` en la raíz):
+     ```env
+     WEBHOOK_URL=https://hook...make.com/...
+     WEBHOOK_SECRET=un_texto_largo_y_aleatorio
+     ```
+   - Si no hay valor guardado en la base de datos, el sistema usa el del `.env`; desde la página Webhook también se puede borrar lo guardado para volver al `.env`.
 3. Desde `editar.php` → pestaña de la red → botón **"Publicar en Make"** se envía **solo esa pieza** (texto + URL pública de la imagen + URL del blog) con firma HMAC en el header `X-Autopub-Signature`.
    - También se puede disparar por URL:
      ```
@@ -409,12 +412,20 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ---
 
-## Administración de IA (prompts y APIs)
+## Administración de IA (prompts, APIs y webhook)
 
 ### Menú lateral
-Grupo **Administración** con dos subpáginas:
+Grupo **Administración** con tres subpáginas:
 - **Prompts de IA** (`admin-prompts.php`)
 - **APIs de IA** (`admin-api.php`)
+- **Webhook** (`admin-webhook.php`)
+
+### Webhook (Make / n8n)
+- Página `admin-webhook.php` para configurar desde el front-end la **URL del webhook** y el **secreto HMAC** sin editar el `.env` en Hostinger.
+- Se guardan en la tabla `configuracion` con claves `webhook_url` y `webhook_secret`.
+- `ajustes_webhook_url()` / `ajustes_webhook_secret()` usan primero el valor de la BD y, si no existe, caen a `WEBHOOK_URL` / `WEBHOOK_SECRET` del `.env`. La página muestra el origen (base de datos / `.env` / sin configurar).
+- La URL se valida (`http://` o `https://` con dominio) y tanto la URL como el secreto se muestran enmascarados. Se puede reemplazar o borrar lo guardado para volver al `.env`.
+- `MakeClient` y `webhook-make.php` usan estos valores efectivos y firman con el secreto vigente en el header `X-Autopub-Signature`.
 
 ### Prompts por canal
 - Hay **6 contenedores independientes**: Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram (cada canal tiene formato, tono y largo distintos, por eso se editan por separado).
