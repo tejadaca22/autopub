@@ -1,6 +1,6 @@
 <?php
 // ============================================
-// Autopub - Subir captura y extraer datos con IA
+// Autopub - Subir oferta de trabajo y extraer datos con IA
 // Subida → OpenRouter → guardar en BD → redirigir a editar.php
 // ============================================
 
@@ -17,30 +17,73 @@ $fuenteValor = '';
 // La generación hace una llamada de IA por canal (blog + 3 redes): ampliamos el límite.
 @set_time_limit(180);
 
+/**
+ * Asegura que exista la columna recurso_portada en ofertas_laborales.
+ * Primero consulta information_schema y solo hace ALTER si falta.
+ */
+function subir_asegurar_columna_recurso_portada(PDO $pdo): bool
+{
+    static $disponible = null;
+    if ($disponible !== null) {
+        return $disponible;
+    }
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT COUNT(*)
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'ofertas_laborales'
+              AND COLUMN_NAME = 'recurso_portada'
+        ");
+        $stmt->execute();
+        if ((int)$stmt->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE ofertas_laborales ADD COLUMN recurso_portada VARCHAR(500) NULL DEFAULT NULL AFTER imagen_original");
+        }
+        $disponible = true;
+    } catch (Throwable $e) {
+        logEvent('migracion_error', 'No se pudo asegurar la columna recurso_portada: ' . $e->getMessage());
+        $disponible = false;
+    }
+
+    return $disponible;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fuenteValor = trim((string)($_POST['fuente'] ?? ''));
     $archivo = $_FILES['imagen'] ?? null;
+    $archivoPortada = $_FILES['recurso_portada'] ?? null;
+    $tienePortada = is_array($archivoPortada)
+        && (int)($archivoPortada['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+
+    $extensiones = [
+        'image/jpeg' => 'jpg',
+        'image/jpg'  => 'jpg',
+        'image/png'  => 'png',
+        'image/webp' => 'webp',
+    ];
 
     if (!$archivo || (int)($archivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-        $mensaje = 'Tenés que seleccionar una captura de imagen (JPG, PNG o WEBP).';
+        $mensaje = 'Tenés que seleccionar la imagen de la oferta de trabajo (JPG, PNG o WEBP).';
         $tipoMensaje = 'error';
     } elseif ($fuenteValor === '') {
         $mensaje = 'La fuente es obligatoria. Escribí una URL, email o texto de donde salió la oferta.';
         $tipoMensaje = 'error';
     } elseif ((int)$archivo['error'] !== UPLOAD_ERR_OK) {
-        $mensaje = 'Error al subir la imagen. Código: ' . (int)$archivo['error'];
+        $mensaje = 'Error al subir la oferta de trabajo. Código: ' . (int)$archivo['error'];
+        $tipoMensaje = 'error';
+    } elseif ($tienePortada && (int)($archivoPortada['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        $mensaje = 'Error al subir el recurso de imagen para portada. Código: ' . (int)($archivoPortada['error'] ?? 0);
         $tipoMensaje = 'error';
     } else {
         $mime = mime_content_type($archivo['tmp_name']);
-        $extensiones = [
-            'image/jpeg' => 'jpg',
-            'image/jpg'  => 'jpg',
-            'image/png'  => 'png',
-            'image/webp' => 'webp',
-        ];
+        $mimePortada = $tienePortada ? mime_content_type($archivoPortada['tmp_name']) : null;
 
         if ($mime === false || !isset($extensiones[$mime])) {
-            $mensaje = 'Tipo de archivo no permitido. Usá JPG, PNG o WEBP.';
+            $mensaje = 'Tipo de archivo no permitido en la oferta de trabajo. Usá JPG, PNG o WEBP.';
+            $tipoMensaje = 'error';
+        } elseif ($tienePortada && ($mimePortada === false || !isset($extensiones[$mimePortada]))) {
+            $mensaje = 'Tipo de archivo no permitido en el recurso de imagen para portada. Usá JPG, PNG o WEBP.';
             $tipoMensaje = 'error';
         } else {
             if (!is_dir(UPLOADS_DIR)) {
@@ -50,8 +93,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nombreArchivo = uniqid('oferta_', true) . '.' . $extensiones[$mime];
             $rutaDestino = UPLOADS_DIR . '/' . $nombreArchivo;
 
+            $nombrePortada = null;
+            $rutaPortadaDestino = null;
+            if ($tienePortada) {
+                $nombrePortada = uniqid('portada_', true) . '.' . $extensiones[$mimePortada];
+                $rutaPortadaDestino = UPLOADS_DIR . '/' . $nombrePortada;
+            }
+
             if (!move_uploaded_file($archivo['tmp_name'], $rutaDestino)) {
                 $mensaje = 'No se pudo guardar la imagen en el servidor.';
+                $tipoMensaje = 'error';
+            } elseif ($tienePortada && !move_uploaded_file($archivoPortada['tmp_name'], $rutaPortadaDestino)) {
+                @unlink($rutaDestino);
+                $mensaje = 'No se pudo guardar el recurso de imagen para portada en el servidor.';
                 $tipoMensaje = 'error';
             } else {
                 $cliente = new OpenRouterClient();
@@ -59,6 +113,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if (!$resultado['success']) {
                     @unlink($rutaDestino);
+                    if ($rutaPortadaDestino !== null) {
+                        @unlink($rutaPortadaDestino);
+                    }
                     $mensaje = 'Error de OpenRouter: ' . ($resultado['error'] ?? 'desconocido');
                     $tipoMensaje = 'error';
                 } else {
@@ -74,37 +131,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $fechaPublicacion = $_POST['fecha_publicacion'] ?? '';
                         $horarioPublicacion = $_POST['horario_publicacion'] ?? '';
 
-                        $stmt = $pdo->prepare("
-                            INSERT INTO ofertas_laborales
-                            (titulo_puesto, empresa, empresa_conocida, aviso_pago, localidad, descripcion, tareas, requisitos, info_extra, como_postularse, fuente, imagen_original, fecha_publicacion, horario_publicacion, estado)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extraido')
-                        ");
-                        $stmt->execute([
-                            (string)($datosExtraidos['titulo_puesto'] ?? ''),
-                            (string)($datosExtraidos['empresa'] ?? ''),
-                            $empresaConocida,
-                            $avisoPago,
-                            (string)($datosExtraidos['localidad'] ?? ''),
-                            (string)($datosExtraidos['descripcion'] ?? ''),
-                            (string)($datosExtraidos['tareas'] ?? ''),
-                            (string)($datosExtraidos['requisitos'] ?? ''),
-                            (string)($datosExtraidos['info_extra'] ?? ''),
-                            (string)($datosExtraidos['como_postularse'] ?? ''),
-                            $fuenteGuardar,
-                            $nombreArchivo,
-                            $fechaPublicacion !== '' ? $fechaPublicacion : null,
-                            $horarioPublicacion !== '' ? $horarioPublicacion : null,
-                        ]);
+                        $tieneColumnaRecurso = subir_asegurar_columna_recurso_portada($pdo);
+                        if ($tieneColumnaRecurso) {
+                            $stmt = $pdo->prepare("
+                                INSERT INTO ofertas_laborales
+                                (titulo_puesto, empresa, empresa_conocida, aviso_pago, localidad, descripcion, tareas, requisitos, info_extra, como_postularse, fuente, imagen_original, recurso_portada, fecha_publicacion, horario_publicacion, estado)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extraido')
+                            ");
+                            $stmt->execute([
+                                (string)($datosExtraidos['titulo_puesto'] ?? ''),
+                                (string)($datosExtraidos['empresa'] ?? ''),
+                                $empresaConocida,
+                                $avisoPago,
+                                (string)($datosExtraidos['localidad'] ?? ''),
+                                (string)($datosExtraidos['descripcion'] ?? ''),
+                                (string)($datosExtraidos['tareas'] ?? ''),
+                                (string)($datosExtraidos['requisitos'] ?? ''),
+                                (string)($datosExtraidos['info_extra'] ?? ''),
+                                (string)($datosExtraidos['como_postularse'] ?? ''),
+                                $fuenteGuardar,
+                                $nombreArchivo,
+                                $nombrePortada,
+                                $fechaPublicacion !== '' ? $fechaPublicacion : null,
+                                $horarioPublicacion !== '' ? $horarioPublicacion : null,
+                            ]);
+                        } else {
+                            $stmt = $pdo->prepare("
+                                INSERT INTO ofertas_laborales
+                                (titulo_puesto, empresa, empresa_conocida, aviso_pago, localidad, descripcion, tareas, requisitos, info_extra, como_postularse, fuente, imagen_original, fecha_publicacion, horario_publicacion, estado)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extraido')
+                            ");
+                            $stmt->execute([
+                                (string)($datosExtraidos['titulo_puesto'] ?? ''),
+                                (string)($datosExtraidos['empresa'] ?? ''),
+                                $empresaConocida,
+                                $avisoPago,
+                                (string)($datosExtraidos['localidad'] ?? ''),
+                                (string)($datosExtraidos['descripcion'] ?? ''),
+                                (string)($datosExtraidos['tareas'] ?? ''),
+                                (string)($datosExtraidos['requisitos'] ?? ''),
+                                (string)($datosExtraidos['info_extra'] ?? ''),
+                                (string)($datosExtraidos['como_postularse'] ?? ''),
+                                $fuenteGuardar,
+                                $nombreArchivo,
+                                $fechaPublicacion !== '' ? $fechaPublicacion : null,
+                                $horarioPublicacion !== '' ? $horarioPublicacion : null,
+                            ]);
+                        }
                         $ofertaId = (int)$pdo->lastInsertId();
 
+                        $detalleExtraccion = "Oferta #$ofertaId extraída desde imagen $nombreArchivo";
+                        if ($nombrePortada !== null) {
+                            $detalleExtraccion .= " (recurso para portada: $nombrePortada)";
+                        }
                         $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                            ->execute(['extraer_ia', "Oferta #$ofertaId extraída desde imagen $nombreArchivo"]);
+                            ->execute(['extraer_ia', $detalleExtraccion]);
 
                         // ---------- GENERAR TODOS LOS TEXTOS CON IA (blog + 3 redes) ----------
                         try {
                             $ofertaIa = array_merge($datosExtraidos, [
                                 'fuente'              => $fuenteGuardar,
                                 'imagen_original'     => $nombreArchivo,
+                                'recurso_portada'     => $nombrePortada,
                                 'empresa_conocida'    => $empresaConocida,
                                 'aviso_pago'          => $avisoPago,
                                 'fecha_publicacion'   => $fechaPublicacion,
@@ -182,6 +270,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         exit;
                     } catch (PDOException $e) {
                         @unlink($rutaDestino);
+                        if ($rutaPortadaDestino !== null) {
+                            @unlink($rutaPortadaDestino);
+                        }
                         $mensaje = 'Error guardando en la base de datos: ' . $e->getMessage();
                         $tipoMensaje = 'error';
                     }
@@ -212,12 +303,22 @@ ui_start(
 
     <form method="POST" enctype="multipart/form-data" class="upload-form">
         <div class="field" style="width:100%; margin-bottom:0;">
-            <label class="label" for="imagen">Captura de imagen <span class="req">Obligatorio</span></label>
+            <label class="label" for="imagen">Oferta de trabajo <span class="req">Obligatorio</span></label>
             <label class="file-drop" for="imagen">
                 <input type="file" name="imagen" id="imagen" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required>
                 <span class="fd-icon" aria-hidden="true">↑</span>
-                <span class="fd-title" id="fd-title">Arrastrá o tocá para seleccionar una imagen</span>
+                <span class="fd-title" id="fd-title">Arrastrá o tocá para seleccionar la imagen de la oferta</span>
                 <span class="fd-meta">Procesada con OpenRouter Vision</span>
+            </label>
+        </div>
+
+        <div class="field" style="width:100%; margin-bottom:0;">
+            <label class="label" for="recurso_portada">Recurso de imagen para portada <span class="req">Opcional</span></label>
+            <label class="file-drop" for="recurso_portada">
+                <input type="file" name="recurso_portada" id="recurso_portada" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                <span class="fd-icon" aria-hidden="true">↑</span>
+                <span class="fd-title" id="fd-title-portada">Arrastrá o tocá para seleccionar una imagen</span>
+                <span class="fd-meta">Opcional · se guarda como recurso para la portada</span>
             </label>
         </div>
 
@@ -254,14 +355,18 @@ ui_start(
 
 <script>
 (function () {
-    var input = document.getElementById('imagen');
-    var title = document.getElementById('fd-title');
-    if (!input || !title) return;
-    input.addEventListener('change', function () {
-        title.textContent = (input.files && input.files[0])
-            ? input.files[0].name
-            : 'Arrastrá o tocá para seleccionar una imagen';
-    });
+    function bindFileTitle(inputId, titleId, defaultText) {
+        var input = document.getElementById(inputId);
+        var title = document.getElementById(titleId);
+        if (!input || !title) return;
+        input.addEventListener('change', function () {
+            title.textContent = (input.files && input.files[0])
+                ? input.files[0].name
+                : defaultText;
+        });
+    }
+    bindFileTitle('imagen', 'fd-title', 'Arrastrá o tocá para seleccionar la imagen de la oferta');
+    bindFileTitle('recurso_portada', 'fd-title-portada', 'Arrastrá o tocá para seleccionar una imagen');
 })();
 </script>
 <?php ui_end(); ?>

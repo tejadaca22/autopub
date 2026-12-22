@@ -325,6 +325,15 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ---
 
+## Cambios `subir.php` — oferta de trabajo y recurso de portada
+
+- ✅ Label **"Captura de imagen"** → **"Oferta de trabajo"** (sigue siendo obligatorio).
+- ✅ Nuevo campo opcional **"Recurso de imagen para portada"** (`recurso_portada`): acepta JPG, PNG o WEBP, se guarda en `uploads/originals/portada_*.ext` y su nombre en la columna `ofertas_laborales.recurso_portada`.
+- ✅ `subir.php` verifica `information_schema.COLUMNS` y crea la columna `recurso_portada` con `ALTER TABLE` solo si falta (si el usuario de BD no tiene permiso, la oferta se guarda igual sin el recurso y queda logueado).
+- ✅ `gitignore/database.sql` incluye la columna `recurso_portada VARCHAR(500) DEFAULT NULL`.
+
+---
+
 ## Cambios realizados (documentación de cambios en producción)
 
 ### `index.php` (https://autopub.empleosalta12.ar/index.php)

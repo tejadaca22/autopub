@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS `ofertas_laborales` (
     `como_postularse` TEXT DEFAULT NULL,
     `fuente` VARCHAR(500) DEFAULT NULL,
     `imagen_original` VARCHAR(500) NOT NULL,
+    `recurso_portada` VARCHAR(500) DEFAULT NULL,
     `estado` ENUM('pendiente_ia','extraido','revisado','generado','publicado','error') NOT NULL DEFAULT 'pendiente_ia',
     `fecha_creacion` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `fecha_publicacion` TIMESTAMP NULL DEFAULT NULL,
