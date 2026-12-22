@@ -645,10 +645,10 @@ a:focus-visible, .btn:focus-visible, button:focus-visible {
 }
 
 .req {
-  color: var(--accent);
+  color: var(--red);
   font-family: var(--font-mono);
   font-size: .82em;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0;
   vertical-align: middle;
 }
@@ -1259,13 +1259,16 @@ textarea::placeholder { color: var(--dim); }
 }
 .tabs-wrap--sticky .tabs {
   margin: 0;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
   border-bottom: 0;
+  overflow: visible;
+  flex-wrap: nowrap;
+  gap: 2px;
 }
 .tabs-wrap--sticky .tab-btn {
   height: 42px;
-  padding: 0 13px;
-  font-size: .85rem;
+  padding: 0 11px;
+  font-size: .84rem;
 }
 
 /* Historias: la imagen vertical se muestra más angosta */
@@ -1275,6 +1278,14 @@ textarea::placeholder { color: var(--dim); }
   .tabs-wrap--sticky {
     top: 66px;
     padding: 6px 8px 4px;
+  }
+}
+@media (max-width: 1150px) {
+  .tabs-wrap--sticky .tabs { flex-wrap: wrap; }
+  .tabs-wrap--sticky .tab-btn {
+    height: 38px;
+    padding: 0 10px;
+    font-size: .8rem;
   }
 }
 @media (max-width: 720px) {
@@ -1319,6 +1330,9 @@ textarea::placeholder { color: var(--dim); }
 }
 .datos-form { min-width: 0; }
 
+@media (max-width: 1150px) {
+  .datos-media { top: 112px; }
+}
 @media (max-width: 900px) {
   .datos-layout { grid-template-columns: 1fr; gap: 22px; }
   .datos-media { position: static; }

@@ -58,8 +58,8 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 
 ## Flujo de trabajo completo
 
-1. **Subir foto + fuente** (`subir.php`) → formulario único: captura de imagen (JPG/PNG/WEBP) y fuente (texto libre), ambos obligatorios → OpenRouter Vision extrae los datos → se guarda en MySQL (`ofertas_laborales`, estado `extraido`) → redirige a `editar.php?oferta_id=<id>`.
-2. **Gestionar oferta** (`editar.php`) → secciones en acordeón colapsable (Imagen original, Datos de la oferta, Artículo para el blog, Artículo para Facebook, Artículo para Instagram y Artículo para LinkedIn). Todos los campos generados son editables y se guardan al usar **Guardar datos**, **Publicar** o **Reintentar obtener URL** (no se pisan al volver a generar con IA).
+1. **Subir foto + fuente** (`subir.php`) → formulario único: **Oferta de trabajo** (JPG/PNG/WEBP, obligatoria), **Recurso de imagen para portada** (opcional, misma fila en 2 columnas) y **Fuente** (obligatoria) → OpenRouter Vision extrae los datos → se guarda en MySQL (`ofertas_laborales`, estado `extraido`) → redirige a `editar.php?oferta_id=<id>`.
+2. **Gestionar oferta** (`editar.php`) → pestañas sticky **Oferta laboral, Blog, Facebook, Historia de Facebook, Instagram, Historia de Instagram y LinkedIn** (los campos obligatorios se marcan con `(*)` rojo; los opcionales no llevan etiqueta). Todos los campos generados son editables y se guardan al usar **Guardar datos**, **Publicar** o **Reintentar obtener URL** (no se pisan al volver a generar con IA).
 3. **Generar por canal** → cada sección tiene su botón **Generar texto con IA** (toma como base los datos de la oferta):
    - Blog: imagen de portada arriba de Título SEO; luego resumen SEO, etiquetas y el bloque de código HTML y vista previa HTML en dos columnas.
    - Redes: descripción/copy (con enlace al blog, sin contacto ni postulación) e imagen de la plataforma.
@@ -67,7 +67,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 5. **Publicar en redes** → botones "Publicar en Facebook / Instagram / Linkedin" marcan la pieza como publicada; incluye "Copiar texto" y "Descargar imagen" para publicar manualmente. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
 6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), columna **Estado** con chips Blog / FB / IG / LI (verde = publicado, ámbar = blog listo como borrador, gris = sin publicar) + filtro por estado (todos, blog publicado, alguna red, completo, sin publicar) y orden ascendente/descendente por columna. Selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
 7. **Administración** → grupo en el menú lateral con dos subpáginas:
-   - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn) con placeholders (`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{url_blog}}`, etc.) y botón para restaurar el predeterminado. El bloque de datos y el JSON de respuesta se agregan automáticamente.
+   - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram) con placeholders (`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{url_blog}}`, etc.) y botón para restaurar el predeterminado. El bloque de datos y el JSON de respuesta se agregan automáticamente.
    - `admin-api.php`: cambia/guarda la API Key de texto (OpenRouter) y la de imágenes (reservada para futuro; hoy las imágenes usan PHP GD). Muestra las claves enmascaradas y permite probar la de texto contra OpenRouter.
 
 ---
@@ -329,21 +329,22 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 ## Cambios UI — `subir.php`, `editar.php`, historias y tabs sticky
 
 ### `subir.php` — carga de oferta
-- ✅ Label **"Captura de imagen"** → **"Oferta de trabajo"**, marcado solo con `(*)` en color (`.req`, `aria-hidden="true"`); se quitó la etiqueta "Obligatorio".
+- ✅ Label **"Captura de imagen"** → **"Oferta de trabajo"**, marcado solo con `(*)` rojo (`.req`, `aria-hidden="true"`); se quitó la etiqueta "Obligatorio".
 - ✅ Nuevo campo opcional **"Recurso de imagen para portada"** (`recurso_portada`): acepta JPG, PNG o WEBP, se guarda en `uploads/originals/portada_*.ext` y su nombre en la columna `ofertas_laborales.recurso_portada`. No muestra ninguna etiqueta de obligatoriedad (se quitó "Opcional").
 - ✅ **"Oferta de trabajo"** y **"Recurso de imagen para portada"** se muestran en una misma fila de 2 columnas (`.grid-2`, `align-items: stretch`, ambos `file-drop` con `flex: 1` para igualar altura); en pantallas ≤720px colapsan a 1 columna.
-- ✅ Campos obligatorios (Oferta de trabajo, Fuente) usan solo `(*)` en color; campos opcionales (fecha, horario, recurso de portada) sin etiquetas de obligatoriedad.
+- ✅ Campos obligatorios (Oferta de trabajo, Fuente) usan solo `(*)` rojo; campos opcionales (fecha, horario, recurso de portada) sin etiquetas de obligatoriedad.
 - ✅ `subir.php` verifica `information_schema.COLUMNS` y crea la columna `recurso_portada` con `ALTER TABLE` solo si falta (si el usuario de BD no tiene permiso, la oferta se guarda igual sin el recurso y queda logueado). Al eliminar la oferta también se borra el archivo del recurso.
 - ✅ `gitignore/database.sql` incluye la columna `recurso_portada VARCHAR(500) DEFAULT NULL`.
 - ✅ JS `bindFileTitle` mantiene `id="imagen"` / `fd-title` y `id="recurso_portada"` / `fd-title-portada` para mostrar el nombre del archivo elegido.
 
 ### `editar.php` y general — labels obligatorios/opcionales
-- ✅ En **Datos de la oferta**, Puesto y Localidad usan `(*)` en color en lugar de "Obligatorio".
+- ✅ En **Oferta laboral** (antes "Datos de la oferta"), Puesto y Localidad usan `(*)` rojo en lugar de "Obligatorio".
 - ✅ Los campos opcionales no muestran etiqueta "Opcional" de ningún tipo (solo su label normal).
-- ✅ `.req` en `assets/app.css` pasa de píldora con borde a texto `(*)` en color acento, sin fondo ni caja.
+- ✅ `.req` en `assets/app.css` pasa de píldora con borde a texto `(*)` en color rojo (`var(--red)`), sin fondo ni caja.
 
-### `editar.php` — Historias de Facebook e Instagram
-- ✅ Nuevas pestañas **"Historia de Facebook"** (`facebook_historia`) e **"Historia de Instagram"** (`instagram_historia`), con el mismo flujo que las redes de feed: Generar texto con IA, Guardar cambios, Publicar en Make, Marcar como publicada, Copiar texto y Descargar imagen.
+### `editar.php` — pestañas, Historias y barra sticky
+- ✅ Pestañas renombradas para que entren en una sola fila sin scroll: **"Oferta laboral"** (`datos`), **"Blog"** (`blog`), **"Facebook"** (`facebook`), **"Historia de Facebook"** (`facebook_historia`), **"Instagram"** (`instagram`), **"Historia de Instagram"** (`instagram_historia`) y **"LinkedIn"** (`linkedin`).
+- ✅ Nuevas pestañas **"Historia de Facebook"** e **"Historia de Instagram"**, con el mismo flujo que las redes de feed: Generar texto con IA, Guardar cambios, Publicar en Make, Marcar como publicada, Copiar texto y Descargar imagen.
 - ✅ Cada historia es una pieza independiente en `piezas_redes_sociales` con `plataforma` = `facebook_historia` / `instagram_historia` y texto propio. Se generan con los prompts editables `prompt_facebook_historia` y `prompt_instagram_historia` (Administración → Prompts de IA).
 - ✅ Imagen vertical **1080×1920** generada con PHP GD en `generado/social/facebook_historia/<id>_facebook_historia.jpg` e `generado/social/instagram_historia/<id>_instagram_historia.jpg`; en su pestaña se muestra más angosta (`.tab-panel--historia`). La composición vertical deja libres las zonas de UI de Meta arriba y abajo.
 - ✅ `editar_asegurar_plataformas_historia()` consulta `information_schema.COLUMNS` y amplía el `ENUM` de `piezas_redes_sociales.plataforma` solo si faltan los valores nuevos (`facebook_historia`, `instagram_historia`); si no hay permisos, registra `migracion_error` sin romper la carga.
@@ -352,9 +353,11 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 - ✅ `webhook-make.php` y `MakeClient` aceptan las dos plataformas nuevas; `index.php` limpia también los archivos de historias al eliminar una oferta.
 - ✅ `gitignore/database.sql` actualiza el `ENUM` de `plataforma`; `config.php` y `gitignore/config.example.php` crean los directorios `facebook_historia` e `instagram_historia`.
 
-### `assets/app.css` — barra de tabs sticky
-- ✅ `.tabs-wrap--sticky`: `position: sticky; top: 10px` en escritorio y `top: 66px` en ≤900px (debajo del rail móvil sticky de ~59px), `z-index: 40`, fondo casi opaco (`.985/.99`) con `backdrop-filter: blur(14px)`, borde, sombra y padding interior para que el scroll horizontal de tabs no toque el borde.
-- ✅ `.datos-media` en `top: 86px` para quedar debajo de la barra sticky sin superponerse.
+### `assets/app.css` — barra de tabs sticky sin scroll
+- ✅ `.tabs-wrap--sticky`: `position: sticky; top: 10px` en escritorio y `top: 66px` en ≤900px (debajo del rail móvil sticky de ~59px), `z-index: 40`, fondo casi opaco (`.985/.99`) con `backdrop-filter: blur(14px)`, borde, sombra y padding interior para que nada quede superpuesto.
+- ✅ `.tabs-wrap--sticky .tabs`: `overflow: visible; flex-wrap: nowrap; gap: 2px` → las 7 pestañas quedan en una única fila sin scroll horizontal en escritorio; botones con `padding: 0 11px` y `font-size: .84rem` para que entren cómodas.
+- ✅ En pantallas ≤1150px (donde el rail lateral deja menos ancho útil) las pestañas pasan a `flex-wrap: wrap` y botones de 38px, manteniendo la barra sticky sin scroll horizontal.
+- ✅ `.datos-media` en `top: 86px` (y `top: 112px` entre 901–1150px, cuando la barra sticky ocupa 2 filas) para quedar debajo de la barra sticky sin superponerse.
 - ✅ Ajuste responsive de `.tab-panel--historia .media-grid--single` (300px en escritorio, 260px en ≤720px).
 
 ### Make — historias

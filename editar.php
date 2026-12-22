@@ -130,11 +130,11 @@ $labelsRed = [
     'linkedin'           => 'LinkedIn',
 ];
 $tabsRedes = [
-    'facebook'           => 'Artículo para Facebook',
+    'facebook'           => 'Facebook',
     'facebook_historia'  => 'Historia de Facebook',
-    'instagram'          => 'Artículo para Instagram',
+    'instagram'          => 'Instagram',
     'instagram_historia' => 'Historia de Instagram',
-    'linkedin'           => 'Artículo para LinkedIn',
+    'linkedin'           => 'LinkedIn',
 ];
 
 $pdo = null;
@@ -833,8 +833,8 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 
     <div class="tabs-wrap tabs-wrap--sticky">
         <nav class="tabs" role="tablist" aria-label="Secciones de la oferta">
-            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="datos">Datos de la oferta</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="blog">Artículo para el blog</button>
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="datos">Oferta laboral</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="blog">Blog</button>
             <?php foreach ($tabsRedes as $tabId => $tabLabel): ?>
                 <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="<?= h($tabId) ?>"><?= h($tabLabel) ?></button>
             <?php endforeach; ?>
