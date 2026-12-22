@@ -12,7 +12,9 @@ require_once __DIR__ . '/clases/ImageComposer.php';
 require_once __DIR__ . '/clases/Mailer.php';
 require_once __DIR__ . '/clases/BlogPublisher.php';
 require_once __DIR__ . '/clases/Ui.php';
+require_once __DIR__ . '/clases/MakeClient.php';
 
+$detalleMake = '';
 $mensaje = '';
 $tipoMensaje = '';
 
@@ -109,7 +111,7 @@ try {
 if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
     $accion = (string)$_POST['accion'];
     $accionesSimples = ['guardar_datos', 'generar_blog', 'generar_todo', 'publicar_blog', 'reintentar_url'];
-    $esAccionRed = preg_match('/^(generar|publicar)_(facebook|instagram|linkedin)$/', $accion, $matchRed) === 1;
+    $esAccionRed = preg_match('/^(generar|publicar|enviar_make)_(facebook|instagram|linkedin)$/', $accion, $matchRed) === 1;
     $accionConocida = in_array($accion, $accionesSimples, true) || $esAccionRed;
 
     $labelsRed = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn'];
@@ -467,11 +469,12 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                     }
                 }
 
-                // ---------- PUBLICAR EN RED ----------
+                // ---------- MARCAR COMO PUBLICADA (manual, solo tras enviar a Make) ----------
                 elseif ($esAccionRed && $matchRed[1] === 'publicar') {
                     $plataforma = $matchRed[2];
                     $labelRed = $labelsRed[$plataforma];
                     $pieza = $piezas[$plataforma] ?? null;
+                    $estadoActual = (string)($pieza['estado'] ?? '');
 
                     if (!$pieza || trim((string)$pieza['texto_copia']) === '') {
                         $mensaje = 'Primero generá el texto con IA para ' . $labelRed . '.';
@@ -479,16 +482,68 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                     } elseif (empty($oferta['url_blog']) && str_contains((string)$pieza['texto_copia'], '[ENLACE_AL_BLOG]')) {
                         $mensaje = 'La copia de ' . $labelRed . ' todavía tiene el enlace pendiente del blog. Publicá primero el artículo en el blog.';
                         $tipoMensaje = 'error';
+                    } elseif ($estadoActual === 'publicado') {
+                        $mensaje = 'La pieza de ' . $labelRed . ' ya está marcada como publicada.';
+                        $tipoMensaje = 'exito';
+                    } elseif ($estadoActual !== 'enviado_make') {
+                        $mensaje = 'La pieza de ' . $labelRed . ' todavía no fue enviada a Make. Usá "Publicar en Make" primero y, cuando Make confirme la publicación, marcá la pieza como publicada.';
+                        $tipoMensaje = 'error';
                     } else {
                         try {
                             $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'publicado' WHERE id = ?")
                                 ->execute([$pieza['id']]);
                             $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-                                ->execute(['publicar_red', "Oferta #$ofertaId: pieza de $plataforma marcada como publicada"]);
+                                ->execute(['publicar_red', "Oferta #$ofertaId: pieza de $plataforma marcada como publicada (confirmación manual tras Make)"]);
                             $mensaje = 'Publicación en ' . $labelRed . ' marcada como publicada.';
                             $tipoMensaje = 'exito';
                         } catch (PDOException $e) {
                             $mensaje = 'Error marcando la publicación en ' . $labelRed . ': ' . $e->getMessage();
+                            $tipoMensaje = 'error';
+                        }
+                    }
+                }
+
+                // ---------- ENVIAR A MAKE / N8N (solo esta pieza) ----------
+                elseif ($esAccionRed && $matchRed[1] === 'enviar_make') {
+                    $plataforma = $matchRed[2];
+                    $labelRed = $labelsRed[$plataforma];
+                    // Refrescar tras guardar los textos del formulario (pueden haber cambiado a mano)
+                    $piezas = editar_cargar_piezas($pdo, $ofertaId);
+                    $pieza = $piezas[$plataforma] ?? null;
+
+                    if (!$pieza) {
+                        $mensaje = 'No existe una pieza para ' . $labelRed . '. Generá primero el texto con IA.';
+                        $tipoMensaje = 'error';
+                    } elseif (($pieza['estado'] ?? '') === 'publicado') {
+                        $mensaje = 'La pieza de ' . $labelRed . ' ya está marcada como publicada.';
+                        $tipoMensaje = 'error';
+                    } elseif (trim((string)$pieza['texto_copia']) === '') {
+                        $mensaje = 'La pieza de ' . $labelRed . ' no tiene texto. Generá primero el texto con IA.';
+                        $tipoMensaje = 'error';
+                    } elseif (empty($oferta['url_blog']) && str_contains((string)$pieza['texto_copia'], '[ENLACE_AL_BLOG]')) {
+                        $mensaje = 'La copia de ' . $labelRed . ' todavía tiene el enlace pendiente del blog. Publicá primero el artículo en el blog (o revisá el texto para quitar el marcador).';
+                        $tipoMensaje = 'error';
+                    } else {
+                        try {
+                            $respuesta = MakeClient::enviarPieza($oferta, $plataforma, $pieza);
+                            $respuestaOk = ($respuesta['success'] ?? false) === true;
+
+                            if ($respuestaOk) {
+                                $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'enviado_make' WHERE id = ?")
+                                    ->execute([$pieza['id']]);
+                                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                    ->execute(['webhook_make_pieza', "Oferta #$ofertaId: pieza de $plataforma enviada a Make (HTTP " . ($respuesta['http_code'] ?? '') . ")"]);
+
+                                $mensaje = 'Pieza de ' . $labelRed . ' enviada a Make (HTTP ' . ($respuesta['http_code'] ?? '?') . '). Estado marcado como "enviado_make": cuando Make termine, marcá la pieza como publicada con "Marcar como publicada".';
+                                $tipoMensaje = 'exito';
+                            } else {
+                                $mensaje = 'No se pudo enviar la pieza de ' . $labelRed . ' a Make (' . ($respuesta['http_code'] ?? 'sin respuesta') . '): '
+                                    . ($respuesta['error'] ?? 'sin detalle');
+                                $tipoMensaje = 'error';
+                            }
+                            $detalleMake = (string)($respuesta['response'] ?? '');
+                        } catch (Throwable $e) {
+                            $mensaje = 'Error enviando a Make: ' . $e->getMessage();
                             $tipoMensaje = 'error';
                         }
                     }
@@ -670,7 +725,13 @@ ui_start(
                 <span class="modal-icon"><?= $tipoMensaje === 'exito' ? '✓' : '!' ?></span>
                 <p class="modal-text"><?= h($mensaje) ?></p>
             </div>
-            <button class="btn btn-primary modal-close" type="button">Aceptar</button>
+            <?php if (!empty($detalleMake)): ?>
+                <div style="padding: 0 24px 12px;">
+                    <span class="label" style="font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--dim);">Respuesta de Make</span>
+                    <pre class="modal-pre"><?= h($detalleMake) ?></pre>
+                </div>
+            <?php endif; ?>
+            <button class="btn btn-primary modal-close" type="button"><?= !empty($detalleMake) ? 'Cerrar' : 'Aceptar' ?></button>
         </div>
     </div>
 <?php endif; ?>
@@ -904,6 +965,8 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 $imagenRedExiste = file_exists($rutaImagenRed);
                 $estadoPieza = (string)($pieza['estado'] ?? 'sin generar');
                 $redPendienteUrl = $textoCopia !== '' && empty($oferta['url_blog']) && str_contains($textoCopia, '[ENLACE_AL_BLOG]');
+                $piezaPublicada = $estadoPieza === 'publicado';
+                $piezaEnviada = $estadoPieza === 'enviado_make';
                 ?>
                 <div class="tab-panel" id="panel-<?= h($red) ?>">
                     <div class="panel-head">
@@ -915,12 +978,21 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                         <div class="toolbar">
                             <button type="submit" name="accion" value="generar_<?= h($red) ?>" class="btn">Generar otro texto con IA</button>
 
-                            <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar cambios</button>
+                            <button type="submit" name="accion" value="guardar_datos" class="btn">Guardar cambios</button>
 
-                            <button type="submit" name="accion" value="publicar_<?= h($red) ?>" class="btn btn-primary"
-                                <?php if (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
+                            <button type="submit" name="accion" value="enviar_make_<?= h($red) ?>" class="btn btn-warn"
+                                <?php if ($piezaPublicada): ?>disabled title="Esta pieza ya está marcada como publicada"
+                                <?php elseif (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
                                 <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
-                                <?php else: ?>onclick="return confirm('¿Marcar como publicada la pieza de <?= h($labelRed) ?>? Copiá el texto y descargá la imagen antes de confirmar.')"<?php endif; ?>>Publicar en <?= h($labelRed) ?></button>
+                                <?php elseif (!$imagenRedExiste): ?>disabled title="Falta la imagen de esta pieza"
+                                <?php elseif ($piezaEnviada): ?>onclick="return confirm('Esta pieza ya fue enviada a Make. Reenviar puede duplicar la publicación si Make ya la publicó. ¿Reenviar de todos modos?')"
+                                <?php else: ?>onclick="return confirm('¿Publicar la pieza de <?= h($labelRed) ?> vía Make? Se enviará el texto y la imagen pública a la automatización. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaEnviada ? 'Reenviar a Make' : 'Publicar en Make' ?></button>
+
+                            <button type="submit" name="accion" value="publicar_<?= h($red) ?>" class="btn"
+                                <?php if ($piezaPublicada): ?>disabled title="Esta pieza ya está marcada como publicada"
+                                <?php elseif (!$piezaEnviada): ?>disabled title="Primero usá «Publicar en Make»; cuando Make confirme, marcá acá"
+                                <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
+                                <?php else: ?>onclick="return confirm('¿Confirmás que Make ya publicó la pieza en <?= h($labelRed) ?>? Esto solo cambia el estado en el sistema, no publica en la red.')"<?php endif; ?>><?= $piezaPublicada ? 'Publicada ✓' : 'Marcar como publicada' ?></button>
 
                             <?php if (trim($textoCopia) !== ''): ?>
                                 <button type="button" class="btn btn-sm" data-copy-target="copia_<?= h($red) ?>">Copiar texto</button>

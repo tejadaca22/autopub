@@ -1458,6 +1458,22 @@ label.select-all input,
   background: rgba(60, 230, 200, .1);
 }
 .modal-text { color: var(--text); font-size: 1rem; line-height: 1.5; }
+.modal-pre {
+  margin: 16px 0 0;
+  padding: 14px;
+  max-height: 40vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(4, 8, 13, .55);
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
 .modal-close {
   margin: 0 24px 24px;
   display: block;

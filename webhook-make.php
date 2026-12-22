@@ -1,12 +1,15 @@
 <?php
 // ============================================
 // Autopub - Webhook para Make / n8n / otras
-// Envía datos de una oferta a una URL de webhook
+// Envía datos de una oferta a una URL de webhook.
+// Compatibilidad: sin parámetros envía la oferta completa.
+// Con ?plataforma=facebook|instagram|linkedin envía solo esa pieza.
 // ============================================
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/MakeClient.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -34,16 +37,59 @@ try {
         exit;
     }
 
-    // Publicación
+    // Publicación del blog
     $stmt = $pdo->prepare("SELECT * FROM publicaciones_blog WHERE oferta_id = ? ORDER BY id DESC LIMIT 1");
     $stmt->execute([$ofertaId]);
     $publicacion = $stmt->fetch();
 
-    // Piezas redes
-    $stmt = $pdo->prepare("SELECT * FROM piezas_redes_sociales WHERE oferta_id = ?");
+    // Piezas redes (modo completo)
+    $stmt = $pdo->prepare("SELECT * FROM piezas_redes_sociales WHERE oferta_id = ? ORDER BY plataforma, id DESC");
     $stmt->execute([$ofertaId]);
     $piezas = $stmt->fetchAll();
 
+    $plataforma = (string)(filter_input(INPUT_GET, 'plataforma', FILTER_SANITIZE_SPECIAL_CHARS) ?? '');
+
+    if ($plataforma !== '') {
+        if (!in_array($plataforma, ['facebook', 'instagram', 'linkedin'], true)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Plataforma inválida']);
+            exit;
+        }
+
+        // Pieza indicada
+        $stmt = $pdo->prepare("SELECT * FROM piezas_redes_sociales WHERE oferta_id = ? AND plataforma = ? ORDER BY id DESC LIMIT 1");
+        $stmt->execute([$ofertaId, $plataforma]);
+        $pieza = $stmt->fetch();
+        if (!$pieza) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Pieza no encontrada para ' . $plataforma]);
+            exit;
+        }
+
+        $resultado = MakeClient::enviarPieza($oferta, $plataforma, $pieza);
+
+        if ($resultado['success']) {
+            try {
+                $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'enviado_make' WHERE id = ?")
+                    ->execute([(int)$pieza['id']]);
+                $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                    ->execute(['webhook_make_pieza', "Oferta #$ofertaId: pieza de $plataforma enviada a Make (HTTP " . $resultado['http_code'] . ")"]);
+            } catch (PDOException $e) {
+                // no bloquea si el log falla
+            }
+        }
+
+        http_response_code($resultado['http_code'] !== 0 ? $resultado['http_code'] : 200);
+        echo json_encode([
+            'success'   => $resultado['success'],
+            'http_code' => $resultado['http_code'],
+            'error'     => $resultado['error'],
+            'response'  => $resultado['response'],
+        ]);
+        exit;
+    }
+
+    // ---------- Modo completo (compatibilidad) ----------
     $piezasFormateadas = [];
     foreach ($piezas as $pieza) {
         $rutaImg = SOCIAL_DIR . '/' . $pieza['plataforma'] . '/' . $pieza['archivo_imagen'];
@@ -107,21 +153,11 @@ try {
         exit;
     }
 
-    // Marcar piezas como enviadas a Make
-    try {
-        $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'enviado_make' WHERE oferta_id = ?")
-            ->execute([$ofertaId]);
-        $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
-            ->execute(['webhook_make', "Oferta #$ofertaId enviada a Make (HTTP $httpCode)"]);
-    } catch (PDOException $e) {
-        // ignorar
-    }
-
     http_response_code(200);
     echo json_encode([
-        'success' => true,
+        'success'   => true,
         'http_code' => $httpCode,
-        'response' => $respuesta,
+        'response'  => $respuesta,
     ]);
 
 } catch (PDOException $e) {

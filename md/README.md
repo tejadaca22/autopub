@@ -202,18 +202,37 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 - Subí las imágenes y copiá los textos a Metricool manualmente.
 
 ### Opción B: Automatizado con Make / n8n
-1. En Make/n8n: crear un **Webhook** (URL pública).
-2. Poner esa URL en `.env` → `WEBHOOK_URL` y un secreto en `WEBHOOK_SECRET`.
-3. En `publicar.php` (tras publicar) o manualmente: acceder a:
+1. En Make/n8n: crear un **Webhook** (Custom webhook) y copiar su URL pública.
+2. En el `.env` del servidor (fuera de `public_html`: `../autopub-config/.env`, o `../.env`, o `.env` en la raíz) agregar:
+   ```env
+   WEBHOOK_URL=https://hook...make.com/...
+   WEBHOOK_SECRET=un_texto_largo_y_aleatorio
    ```
-   https://tudominio.com/webhook-make.php?oferta_id=123
+3. Desde `editar.php` → pestaña de la red → botón **"Publicar en Make"** se envía **solo esa pieza** (texto + URL pública de la imagen + URL del blog) con firma HMAC en el header `X-Autopub-Signature`.
+   - También se puede disparar por URL:
+     ```
+     https://tudominio.com/webhook-make.php?oferta_id=123&plataforma=facebook
+     ```
+   - Sin `plataforma` mantiene el modo anterior (envía la oferta completa).
+4. Payload por pieza:
+   ```json
+   {
+     "autopub": true,
+     "modo": "pieza",
+     "oferta_id": 123,
+     "plataforma": "facebook",
+     "pieza_id": 45,
+     "texto_copia": "...",
+     "url_imagen": "https://tudominio.com/generado/social/facebook/123_facebook.jpg",
+     "url_blog": "https://cta2022.blogspot.com/....html",
+     "titulo_puesto": "...",
+     "localidad": "...",
+     "montado_en": "2026-..."
+   }
    ```
-4. El webhook envía JSON con:
-   - Datos completos de la oferta
-   - Artículo (título, resumen, etiquetas, HTML)
-   - Piezas por plataforma (texto + URL de imagen)
-   - URL de la portada
-5. En Make: usar los datos para crear posts en Metricool, Buffer, Later, o directo a APIs de Facebook/Instagram/LinkedIn.
+5. En Make: usar los datos para publicar en Facebook/Instagram/LinkedIn (Meta requiere que `url_imagen` sea pública y accesible). Terminar el escenario con un módulo **Webhook Response** (HTTP 200 + JSON); la respuesta se muestra en el popup de `editar.php`.
+6. Si Make responde 2xx, la pieza pasa a `enviado_make`. Cuando Make confirme la publicación, en `editar.php` usar **"Marcar como publicada"** (solo se habilita tras `enviado_make`).
+7. Para verificar la firma HMAC en n8n: nodo Crypto → HMAC SHA256 del body raw con `WEBHOOK_SECRET` y comparar con `X-Autopub-Signature`. En Make, el Webhook puede validarse con una URL larga y secreta; si se requiere HMAC estricto, usar un módulo HTTP intermedio o n8n.
 
 ---
 
