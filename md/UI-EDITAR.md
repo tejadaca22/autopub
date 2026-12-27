@@ -88,7 +88,8 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - `clases/MetaClient.php`: métodos `obtenerPermalinkInstagram()` y `obtenerUsernameInstagram()`.
 - `clases/Ajustes.php`: helpers `ajustes_meta_*()` y prueba de conexión contra Graph API.
 - `clases/Ui.php`: eliminación del enlace "Ver blog ↗" del rail y acceso **Administración → Meta**.
-- `admin-meta.php`: pantalla para actualizar IDs/tokens de Meta y probar la conexión.
+- `admin-meta.php`: pantalla para actualizar IDs/tokens de Meta y probar la conexión; pestañas Facebook/Instagram y encabezado limpio.
+- `admin-webhook.php`: rediseño con el estilo del brand, encabezado limpio y campos URL/Secreto en 2 columnas.
 - `publicar-feed.php` / `publicar-historia.php`: usan las credenciales Meta administrables.
 - `assets/app.css`: igualación de alturas del editor y la vista previa HTML.
 - `md/README.md` y `md/META-GRAPH-API.md`: documentación actualizada.
@@ -103,3 +104,14 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - Renombrados los campos: `META_PAGE_ID` → **ID Fanpage**, token de Página → **Token de Fanpage**, `META_IG_USER_ID` → **ID Instagram**, y el token de IG como **Token Instagram nuevo (Content Publishing)**.
 - Eliminadas: la leyenda sobre el error `Session has expired` y los token de usuario normal, los checkboxes **«Borrar el token/ID guardado y volver a usar el del .env»**, y las leyendas **«Origen del token: Base de datos»**, **«Token de Página/Instagram cargado»**, **«Si queda vacío, el sistema usa el token de Página como respaldo»** y **««Probar conexión» consulta Graph API sin publicar nada...»**.
 - Se mantienen los botones **Guardar credenciales** y **Probar conexión**; los campos vacíos no modifican el valor guardado.
+- Se eliminaron del encabezado la etiqueta **Administración**, el subtítulo **«Configurá los IDs y tokens de Facebook e Instagram sin editar el .env del servidor.»** y los botones **Prompts de IA**, **APIs de IA** y **Webhook**.
+- `clases/Ui.php`: `ui_start()` omite el `<p class="eyebrow">` cuando el texto está vacío (usado por Meta y Webhook).
+
+## 4) `admin-webhook.php` (Administración → Webhook)
+
+- Se aplicó el mismo criterio de `admin-meta.php`: encabezado limpio (sin etiqueta **Administración**, subtítulo ni botones de acceso rápido), panel con el estilo del brand y campos en **2 columnas × 2 filas**:
+  - **URL actual** / **URL nueva**
+  - **Secreto HMAC actual** / **Secreto HMAC nuevo**
+- Eliminados: el párrafo introductorio (`panel-lead`), las leyendas de origen (`Origen de la URL`, `Origen del secreto`), el badge **Activo/Sin configurar** con el estado, los checkboxes **«Borrar… y volver a usar el del .env»**, los hints de ayuda y la nota final.
+- Los campos nuevos vacíos no modifican el valor guardado; si la URL no es válida se muestra el error.
+- Se mantiene el botón **Guardar webhook**.

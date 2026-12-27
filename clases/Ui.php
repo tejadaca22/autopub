@@ -87,7 +87,7 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
     <main class="main">
         <header class="topbar">
             <div>
-                <p class="eyebrow"><?= h($eyebrow) ?></p>
+                <?php if ($eyebrow !== ''): ?><p class="eyebrow"><?= h($eyebrow) ?></p><?php endif; ?>
                 <h1 class="page-title <?= $titleClass ?>"><?= h($heading) ?></h1>
                 <?php if ($sub !== ''): ?><p class="page-sub"><?= $sub ?></p><?php endif; ?>
             </div>

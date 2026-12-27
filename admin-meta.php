@@ -120,10 +120,10 @@ $igTokenEfectivo = ajustes_meta_ig_token();
 ui_start(
     'Autopub · Meta Graph API',
     'admin-meta',
-    'Administración',
+    '',
     'Meta Graph API',
-    'Configurá los IDs y tokens de Facebook e Instagram sin editar el .env del servidor.',
-    '<a href="admin-prompts.php" class="btn btn-sm">Prompts de IA</a><a href="admin-api.php" class="btn btn-sm">APIs de IA</a><a href="admin-webhook.php" class="btn btn-sm">Webhook</a>',
+    '',
+    '',
     'title-sm'
 );
 ?>
