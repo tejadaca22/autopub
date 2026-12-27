@@ -14,8 +14,10 @@ require_once __DIR__ . '/clases/Mailer.php';
 require_once __DIR__ . '/clases/BlogPublisher.php';
 require_once __DIR__ . '/clases/Ui.php';
 require_once __DIR__ . '/clases/MakeClient.php';
+require_once __DIR__ . '/clases/MetaClient.php';
 
 $detalleMake = '';
+$detalleLabel = 'Respuesta de Make';
 $mensaje = '';
 $tipoMensaje = '';
 
@@ -164,7 +166,9 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
     $accion = (string)$_POST['accion'];
     $accionesSimples = ['guardar_datos', 'generar_blog', 'generar_todo', 'publicar_blog', 'reintentar_url'];
     $esAccionRed = preg_match('/^(generar|publicar|enviar_make)_(facebook|instagram|linkedin|facebook_historia|instagram_historia)$/', $accion, $matchRed) === 1;
-    $accionConocida = in_array($accion, $accionesSimples, true) || $esAccionRed;
+    // Publicación directa por Meta Graph API (Facebook / Instagram, feed e historias)
+    $esAccionMeta = preg_match('/^publicar_meta_(facebook|instagram|facebook_historia|instagram_historia)$/', $accion, $matchMeta) === 1;
+    $accionConocida = in_array($accion, $accionesSimples, true) || $esAccionRed || $esAccionMeta;
 
     if ($accionConocida) {
         // Guardar datos de la oferta (también al generar/publicar desde el mismo formulario)
@@ -554,6 +558,71 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                     }
                 }
 
+                // ---------- PUBLICAR DIRECTO EN META (Facebook / Instagram: feed e historias) ----------
+                elseif ($esAccionMeta) {
+                    $plataforma = $matchMeta[1];
+                    $labelRed = $labelsRed[$plataforma];
+                    $esHistoria = in_array($plataforma, ['facebook_historia', 'instagram_historia'], true);
+                    // Refrescar tras guardar los textos editados en el formulario
+                    $piezas = editar_cargar_piezas($pdo, $ofertaId);
+                    $pieza = $piezas[$plataforma] ?? null;
+
+                    if (!$pieza) {
+                        $mensaje = 'No existe una pieza para ' . $labelRed . '. Generá primero el texto con IA.';
+                        $tipoMensaje = 'error';
+                    } elseif (($pieza['estado'] ?? '') === 'publicado') {
+                        $mensaje = 'La pieza de ' . $labelRed . ' ya está marcada como publicada.';
+                        $tipoMensaje = 'error';
+                    } elseif (trim((string)$pieza['texto_copia']) === '') {
+                        $mensaje = 'La pieza de ' . $labelRed . ' no tiene texto. Generá primero el texto con IA.';
+                        $tipoMensaje = 'error';
+                    } elseif (empty($oferta['url_blog']) && str_contains((string)$pieza['texto_copia'], '[ENLACE_AL_BLOG]')) {
+                        $mensaje = 'La copia de ' . $labelRed . ' todavía tiene el enlace pendiente del blog. Publicá primero el artículo en el blog.';
+                        $tipoMensaje = 'error';
+                    } else {
+                        $nombreArchivo = basename((string)$pieza['archivo_imagen']);
+                        $imagenPath = SOCIAL_DIR . '/' . $plataforma . '/' . $nombreArchivo;
+                        if (!is_file($imagenPath)) {
+                            $mensaje = 'Falta la imagen de ' . $labelRed . '. Regenerala con «Generar otro texto con IA».';
+                            $tipoMensaje = 'error';
+                        } else {
+                            try {
+                                $texto = (string)$pieza['texto_copia'];
+                                $imagenUrl = rtrim(APP_URL, '/') . '/generado/social/' . $plataforma . '/' . rawurlencode($nombreArchivo);
+                                if ($plataforma === 'facebook') {
+                                    $res = MetaClient::publicarFeedFacebook($imagenPath, $texto, (string)META_PAGE_ID, (string)META_PAGE_ACCESS_TOKEN);
+                                } elseif ($plataforma === 'instagram') {
+                                    $res = MetaClient::publicarFeedInstagram($imagenUrl, $texto, (string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+                                } elseif ($plataforma === 'facebook_historia') {
+                                    $res = MetaClient::publicarHistoriaFacebook($imagenPath, (string)META_PAGE_ID, (string)META_PAGE_ACCESS_TOKEN);
+                                } else {
+                                    $res = MetaClient::publicarHistoriaInstagram($imagenUrl, (string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+                                }
+
+                                $detalleLabel = 'Respuesta de Meta';
+                                $detalleMake = (string)($res['response'] ?? '');
+
+                                if ($res['success']) {
+                                    $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'publicado' WHERE id = ?")
+                                        ->execute([$pieza['id']]);
+                                    $idPublicacion = (string)($res['id'] ?? '');
+                                    $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
+                                        ->execute([$esHistoria ? 'meta_historia' : 'meta_feed', "Oferta #$ofertaId: pieza de $plataforma publicada directo por Meta Graph API" . ($idPublicacion !== '' ? " (ID $idPublicacion)" : '')]);
+
+                                    $mensaje = 'Pieza de ' . $labelRed . ' publicada directamente en Meta' . ($idPublicacion !== '' ? ' (ID ' . $idPublicacion . ')' : '') . '. Estado marcado como publicado.';
+                                    $tipoMensaje = 'exito';
+                                } else {
+                                    $mensaje = 'No se pudo publicar la pieza de ' . $labelRed . ' en Meta (' . (($res['http_code'] ?? 0) ?: 'sin HTTP') . '): ' . ($res['error'] ?? 'sin detalle');
+                                    $tipoMensaje = 'error';
+                                }
+                            } catch (Throwable $e) {
+                                $mensaje = 'Error publicando en Meta: ' . $e->getMessage();
+                                $tipoMensaje = 'error';
+                            }
+                        }
+                    }
+                }
+
                 // ---------- ENVIAR A MAKE / N8N (solo esta pieza) ----------
                 elseif ($esAccionRed && $matchRed[1] === 'enviar_make') {
                     $plataforma = $matchRed[2];
@@ -810,7 +879,7 @@ ui_start(
             </div>
             <?php if (!empty($detalleMake)): ?>
                 <div style="padding: 0 24px 12px;">
-                    <span class="label" style="font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--dim);">Respuesta de Make</span>
+                    <span class="label" style="font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--dim);"><?= h($detalleLabel) ?></span>
                     <pre class="modal-pre"><?= h($detalleMake) ?></pre>
                 </div>
             <?php endif; ?>
@@ -1050,6 +1119,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 $redPendienteUrl = $textoCopia !== '' && empty($oferta['url_blog']) && str_contains($textoCopia, '[ENLACE_AL_BLOG]');
                 $piezaPublicada = $estadoPieza === 'publicado';
                 $piezaEnviada = $estadoPieza === 'enviado_make';
+                $esMeta = in_array($red, ['facebook', 'instagram', 'facebook_historia', 'instagram_historia'], true);
                 ?>
                 <div class="tab-panel<?= $esHistoria ? ' tab-panel--historia' : '' ?>" id="panel-<?= h($red) ?>">
                     <div class="panel-head">
@@ -1057,7 +1127,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                         <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
                     </div>
                     <?php if ($esHistoria): ?>
-                        <p class="panel-lead">Generá el texto y la imagen vertical (1080×1920) para esta historia. Se guarda como pieza independiente y se envía a Make con la plataforma «<?= h($red) ?>».</p>
+                        <p class="panel-lead">Generá el texto y la imagen vertical (1080×1920) para esta historia. Se guarda como pieza independiente y se publica directo en <?= h($labelRed) ?> vía Meta Graph API.</p>
                     <?php else: ?>
                         <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
                     <?php endif; ?>
@@ -1067,6 +1137,14 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 
                             <button type="submit" name="accion" value="guardar_datos" class="btn">Guardar cambios</button>
 
+                            <?php if ($esMeta): ?>
+                            <button type="submit" name="accion" value="publicar_meta_<?= h($red) ?>" class="btn btn-warn"
+                                <?php if ($piezaPublicada): ?>disabled title="Esta pieza ya está marcada como publicada"
+                                <?php elseif (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
+                                <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
+                                <?php elseif (!$imagenRedExiste): ?>disabled title="Falta la imagen de esta pieza"
+                                <?php else: ?>onclick="return confirm('¿Publicar ahora la pieza de <?= h($labelRed) ?> directamente en Meta? Se publicarán el texto y la imagen reales. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaPublicada ? 'Publicada ✓' : 'Publicar en ' . h($labelRed) ?></button>
+                            <?php else: ?>
                             <button type="submit" name="accion" value="enviar_make_<?= h($red) ?>" class="btn btn-warn"
                                 <?php if ($piezaPublicada): ?>disabled title="Esta pieza ya está marcada como publicada"
                                 <?php elseif (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
@@ -1080,6 +1158,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                 <?php elseif (!$piezaEnviada): ?>disabled title="Primero usá «Publicar en Make»; cuando Make confirme, marcá acá"
                                 <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
                                 <?php else: ?>onclick="return confirm('¿Confirmás que Make ya publicó la pieza en <?= h($labelRed) ?>? Esto solo cambia el estado en el sistema, no publica en la red.')"<?php endif; ?>><?= $piezaPublicada ? 'Publicada ✓' : 'Marcar como publicada' ?></button>
+                            <?php endif; ?>
 
                             <?php if (trim($textoCopia) !== ''): ?>
                                 <button type="button" class="btn btn-sm" data-copy-target="copia_<?= h($red) ?>">Copiar texto</button>
