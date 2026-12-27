@@ -87,6 +87,8 @@ if (isset($_GET['msg'])) {
 
 $urlEfectiva = ajustes_webhook_url();
 $secretEfectivo = ajustes_webhook_secret();
+$urlOrigen = ajustes_webhook_url_origen();
+$secretOrigen = ajustes_webhook_secret_origen();
 
 ui_start(
     'Autopub · Webhook',
@@ -159,5 +161,11 @@ ui_start(
         </div>
     </div>
 </form>
+
+<p class="hint" style="margin-top:18px;">
+    <strong>Almacenamiento actual</strong><br>
+    URL: <?= h(ajustes_ubicacion($urlOrigen, AJUSTES_CLAVE_WEBHOOK_URL, 'WEBHOOK_URL')) ?> ·
+    Secreto HMAC: <?= h(ajustes_ubicacion($secretOrigen, AJUSTES_CLAVE_WEBHOOK_SECRET, 'WEBHOOK_SECRET')) ?>
+</p>
 
 <?php ui_end(); ?>

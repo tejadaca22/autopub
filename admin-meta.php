@@ -116,6 +116,10 @@ $pageIdEfectivo = ajustes_meta_page_id();
 $pageTokenEfectivo = ajustes_meta_page_token();
 $igUserIdEfectivo = ajustes_meta_ig_user_id();
 $igTokenEfectivo = ajustes_meta_ig_token();
+$pageIdOrigen = ajustes_meta_page_id_origen();
+$pageTokenOrigen = ajustes_meta_page_token_origen();
+$igUserIdOrigen = ajustes_meta_ig_user_id_origen();
+$igTokenOrigen = ajustes_meta_ig_token_origen();
 
 // Estado de las credenciales para las etiquetas (sin publicar nada)
 $paginaEstado = 'sin';
@@ -257,68 +261,104 @@ ui_start(
                 <span class="panel-meta">Token permanente</span>
             </div>
 
-            <div class="grid-2">
-                <div>
-                    <h3 style="margin-bottom:8px;">Requisitos y app</h3>
-                    <ol style="margin:0;padding-left:20px;line-height:1.8;">
-                        <li>Página de Facebook y cuenta de <strong>Instagram profesional</strong> vinculada a esa Página.</li>
-                        <li>Portafolio comercial de Meta (Business Manager) con la Página, la cuenta de Instagram y la app.</li>
-                        <li>Crear la app en <a href="https://developers.facebook.com/" target="_blank" rel="noopener">developers.facebook.com</a> (tipo Negocio) y agregar los casos de uso:
-                            <ul style="margin:4px 0;padding-left:20px;">
-                                <li><strong>Administrar todos los aspectos de tu página</strong></li>
-                                <li><strong>API de Instagram</strong> (inicio de sesión unificado)</li>
-                            </ul>
-                        </li>
-                        <li>En <strong>Casos de uso → Personalizar → Permisos</strong>, agregar:
-                            <ul style="margin:4px 0;padding-left:20px;">
-                                <li>Facebook: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>business_management</code></li>
-                                <li>Instagram: <code>instagram_basic</code>, <code>instagram_content_publish</code></li>
-                            </ul>
-                        </li>
-                        <li>En <strong>Roles de la app</strong>, agregar la cuenta de Instagram como <strong>Evaluador de Instagram</strong> y aceptar la invitación desde Instagram.</li>
-                    </ol>
-                </div>
+            <div class="instructivo-layout">
+                <nav class="instructivo-nav" aria-label="Secciones del instructivo">
+                    <a href="#inst-requisitos">Requisitos</a>
+                    <a href="#inst-app">App y permisos</a>
+                    <a href="#inst-usuario">Usuario del sistema</a>
+                    <a href="#inst-token">Generar token</a>
+                    <a href="#inst-ids">Obtener IDs</a>
+                    <a href="#inst-cargar">Cargar en Autopub</a>
+                    <a href="#inst-errores">Errores comunes</a>
+                </nav>
 
-                <div>
-                    <h3 style="margin-bottom:8px;">Usuario del sistema y token</h3>
-                    <ol style="margin:0;padding-left:20px;line-height:1.8;">
-                        <li>Ir a <a href="https://business.facebook.com/settings" target="_blank" rel="noopener">business.facebook.com/settings</a> → <strong>Usuarios → Usuarios del sistema</strong> → <strong>Agregar</strong> (rol Empleado).</li>
-                        <li>Seleccionar el usuario → <strong>Asignar activos</strong> y asignar con <strong>Control total</strong>:
-                            <ul style="margin:4px 0;padding-left:20px;">
-                                <li>La Página de Facebook</li>
-                                <li>La cuenta de Instagram</li>
-                                <li>La app (en <strong>Apps</strong>)</li>
-                            </ul>
-                        </li>
-                        <li>En <strong>Usuarios del sistema</strong>, pulsar <strong>Generar token</strong> → elegir la app → caducidad <strong>Nunca</strong>.</li>
-                        <li>Marcar los permisos de Página e Instagram indicados arriba → <strong>Generar token</strong> y copiarlo en el momento (Meta lo muestra una sola vez).</li>
-                        <li>Verificar el token en <a href="https://developers.facebook.com/tools/debug/accesstoken/" target="_blank" rel="noopener">el depurador</a>: debe decir <strong>System User</strong>, <strong>Válido</strong> y <strong>Caducidad: Nunca</strong>.</li>
-                    </ol>
-                </div>
+                <div class="instructivo-content">
+                    <section id="inst-requisitos">
+                        <h3><span class="badge extraido">Requisitos</span> Antes de empezar</h3>
+                        <ul>
+                            <li>Una <strong>Página de Facebook</strong>.</li>
+                            <li>Una cuenta de <strong>Instagram profesional</strong> (Business o Creator) vinculada a esa Página.</li>
+                            <li>Un <strong>portafolio comercial</strong> de Meta (Business Manager) con la Página, la cuenta de Instagram y la app.</li>
+                            <li>Una cuenta de Facebook con rol de <strong>Administrador</strong> en la Página y en el portafolio.</li>
+                        </ul>
+                    </section>
 
-                <div>
-                    <h3 style="margin-bottom:8px;">Obtener los IDs</h3>
-                    <p style="margin:0 0 8px;">En el <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Explorador de Graph API</a> (método GET, consulta solo con la ruta):</p>
-                    <ul style="margin:0;padding-left:20px;line-height:1.8;">
-                        <li><code>me/businesses?fields=id,name</code> → ID del portafolio.</li>
-                        <li><code>{business-id}/owned_pages?fields=id,name,access_token</code> → <strong>ID Fanpage</strong>.</li>
-                        <li><code>{page-id}?fields=instagram_business_account{id,username}</code> → <strong>ID Instagram</strong>.</li>
-                    </ul>
-                    <p style="margin:10px 0 0;">Un mismo token de Usuario del sistema sirve para Fanpage e Instagram si tiene los permisos de ambas redes.</p>
-                </div>
+                    <section id="inst-app">
+                        <h3><span class="badge revisado">Paso 1</span> App, casos de uso y permisos</h3>
+                        <ol>
+                            <li>Crear la app en <a href="https://developers.facebook.com/" target="_blank" rel="noopener">developers.facebook.com</a> (tipo <strong>Negocio</strong>).</li>
+                            <li>Agregar los casos de uso:
+                                <ul>
+                                    <li><strong>Administrar todos los aspectos de tu página</strong></li>
+                                    <li><strong>API de Instagram</strong> (inicio de sesión unificado)</li>
+                                </ul>
+                            </li>
+                            <li>En <strong>Casos de uso → Personalizar → Permisos</strong>, agregar y dejar <em>Listo para la prueba</em>:
+                                <ul>
+                                    <li>Facebook: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>business_management</code></li>
+                                    <li>Instagram: <code>instagram_basic</code>, <code>instagram_content_publish</code> (opcionales: <code>instagram_manage_comments</code>, <code>instagram_manage_messages</code>)</li>
+                                </ul>
+                            </li>
+                            <li>En <strong>Roles de la app</strong>, agregar la cuenta de Instagram como <strong>Evaluador de Instagram</strong> y aceptar la invitación desde Instagram.</li>
+                        </ol>
+                    </section>
 
-                <div>
-                    <h3 style="margin-bottom:8px;">Cargar en Autopub y errores comunes</h3>
-                    <ol style="margin:0 0 10px;padding-left:20px;line-height:1.8;">
-                        <li>Pegar los IDs y tokens en las pestañas <strong>Facebook</strong> e <strong>Instagram</strong>.</li>
-                        <li>Pulsar <strong>Guardar credenciales</strong> y luego <strong>Probar conexión</strong>.</li>
-                    </ol>
-                    <ul style="margin:0;padding-left:20px;line-height:1.8;">
-                        <li><strong>No hay permisos disponibles</strong> al generar token → falta asignar la app al usuario del sistema como activo.</li>
-                        <li><strong>publish_actions deprecated</strong> → Autopub ya canjea el token por el Page token al publicar en Facebook.</li>
-                        <li><strong>Session has expired</strong> → el token caducó; regenerar el token del Usuario del sistema o revisar los permisos.</li>
-                        <li><strong>Cuenta de Instagram sin asignar</strong> → asignar la cuenta de Instagram al usuario del sistema con Control total.</li>
-                    </ul>
+                    <section id="inst-usuario">
+                        <h3><span class="badge revisado">Paso 2</span> Usuario del sistema y activos</h3>
+                        <ol>
+                            <li>Ir a <a href="https://business.facebook.com/settings" target="_blank" rel="noopener">business.facebook.com/settings</a> → <strong>Usuarios → Usuarios del sistema</strong> → <strong>Agregar</strong> (rol Empleado).</li>
+                            <li>Seleccionar el usuario → <strong>Asignar activos</strong> y asignar con <strong>Control total</strong>:
+                                <ul>
+                                    <li>La Página de Facebook</li>
+                                    <li>La cuenta de Instagram</li>
+                                    <li>La app (en <strong>Apps</strong>)</li>
+                                </ul>
+                            </li>
+                        </ol>
+                        <p class="hint">La pestaña «Apps instaladas» puede quedar vacía hasta generar el primer token; es normal si la app fue asignada como activo.</p>
+                    </section>
+
+                    <section id="inst-token">
+                        <h3><span class="badge revisado">Paso 3</span> Generar el token permanente</h3>
+                        <ol>
+                            <li>En <strong>Usuarios del sistema</strong>, seleccionar el usuario → <strong>Generar token</strong>.</li>
+                            <li>Elegir la app y caducidad <strong>Nunca</strong>.</li>
+                            <li>Marcar los permisos de Página e Instagram del Paso 1.</li>
+                            <li>Pulsar <strong>Generar token</strong> y copiarlo en el momento (Meta lo muestra una sola vez).</li>
+                            <li>Verificarlo en <a href="https://developers.facebook.com/tools/debug/accesstoken/" target="_blank" rel="noopener">el depurador</a>: <strong>System User</strong>, <strong>Válido</strong>, <strong>Caducidad: Nunca</strong>.</li>
+                        </ol>
+                    </section>
+
+                    <section id="inst-ids">
+                        <h3><span class="badge extraido">Paso 4</span> Obtener los IDs</h3>
+                        <p>En el <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Explorador de Graph API</a> (método GET, consulta solo con la ruta):</p>
+                        <ul>
+                            <li><code>me/businesses?fields=id,name</code> → ID del portafolio.</li>
+                            <li><code>{business-id}/owned_pages?fields=id,name,access_token</code> → <strong>ID Fanpage</strong>.</li>
+                            <li><code>{page-id}?fields=instagram_business_account{id,username}</code> → <strong>ID Instagram</strong>.</li>
+                        </ul>
+                        <p class="hint">Un mismo token de Usuario del sistema sirve para Fanpage e Instagram si incluye los permisos de ambas redes.</p>
+                    </section>
+
+                    <section id="inst-cargar">
+                        <h3><span class="badge publicado">Paso 5</span> Cargar en Autopub</h3>
+                        <ol>
+                            <li>Pegar los IDs y tokens en las pestañas <strong>Facebook</strong> e <strong>Instagram</strong>.</li>
+                            <li>Pulsar <strong>Guardar credenciales</strong> y luego <strong>Probar conexión</strong>.</li>
+                            <li>Verificar que las etiquetas queden en <strong>Correcto</strong>.</li>
+                        </ol>
+                    </section>
+
+                    <section id="inst-errores">
+                        <h3><span class="badge error">Errores comunes</span></h3>
+                        <ul>
+                            <li><strong>No hay permisos disponibles</strong> al generar token → falta asignar la app al usuario del sistema como activo.</li>
+                            <li><strong>publish_actions deprecated</strong> → Autopub ya canjea el token por el Page token al publicar en Facebook.</li>
+                            <li><strong>Session has expired</strong> → el token caducó; regenerar el token del Usuario del sistema o revisar los permisos.</li>
+                            <li><strong>Cuenta de Instagram sin asignar</strong> → asignar la cuenta de Instagram al usuario del sistema con Control total.</li>
+                            <li><strong>El token no incluye un permiso</strong> → el permiso no está en <em>Casos de uso → Personalizar → Permisos</em> o no se marcó al generar.</li>
+                        </ul>
+                    </section>
                 </div>
             </div>
         </div>
@@ -329,6 +369,14 @@ ui_start(
         <button type="submit" name="accion" value="probar" class="btn" formnovalidate>Probar conexión</button>
     </div>
 </form>
+
+<p class="hint" style="margin-top:18px;">
+    <strong>Almacenamiento actual</strong><br>
+    ID Fanpage: <?= h(ajustes_ubicacion($pageIdOrigen, AJUSTES_CLAVE_META_PAGE_ID, 'META_PAGE_ID')) ?> ·
+    Token Fanpage: <?= h(ajustes_ubicacion($pageTokenOrigen, AJUSTES_CLAVE_META_PAGE_TOKEN, 'META_PAGE_ACCESS_TOKEN')) ?><br>
+    ID Instagram: <?= h(ajustes_ubicacion($igUserIdOrigen, AJUSTES_CLAVE_META_IG_USER_ID, 'META_IG_USER_ID')) ?> ·
+    Token Instagram: <?= h(ajustes_ubicacion($igTokenOrigen, AJUSTES_CLAVE_META_IG_TOKEN, 'META_IG_ACCESS_TOKEN')) ?>
+</p>
 
 <script>
 (function () {

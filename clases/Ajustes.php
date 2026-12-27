@@ -334,6 +334,23 @@ function ajustes_mascarar(string $valor): string
 }
 
 /**
+ * Describe dónde está guardado un valor según su origen.
+ */
+function ajustes_ubicacion(string $origen, string $claveBd = '', string $claveEnv = ''): string
+{
+    if ($origen === 'base de datos') {
+        return 'phpMyAdmin · tabla configuracion' . ($claveBd !== '' ? ' (' . $claveBd . ')' : '');
+    }
+    if ($origen === '.env') {
+        return 'archivo .env' . ($claveEnv !== '' ? ' (' . $claveEnv . ')' : '');
+    }
+    if ($origen === 'sin configurar') {
+        return 'Sin configurar';
+    }
+    return $origen;
+}
+
+/**
  * Prueba una API Key de texto contra OpenRouter (endpoint /key, sin costo).
  *
  * @return array{ok: bool, mensaje: string}

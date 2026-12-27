@@ -80,6 +80,8 @@ if (isset($_GET['msg'])) {
 
 $textoEfectiva = ajustes_api_texto();
 $imagenGuardada = trim(ajustes_get(AJUSTES_CLAVE_API_IMAGEN));
+$textoOrigen = ajustes_api_texto_origen();
+$imagenOrigen = $imagenGuardada !== '' ? 'base de datos' : 'sin configurar';
 
 // Estado de las claves para las etiquetas
 $textoEstado = 'sin';
@@ -202,6 +204,12 @@ ui_start(
         </form>
     </div>
 </div>
+
+<p class="hint" style="margin-top:18px;">
+    <strong>Almacenamiento actual</strong><br>
+    Texto: <?= h(ajustes_ubicacion($textoOrigen, AJUSTES_CLAVE_API_TEXTO, 'OPENROUTER_API_KEY')) ?> ·
+    Imágenes: <?= h(ajustes_ubicacion($imagenOrigen, AJUSTES_CLAVE_API_IMAGEN)) ?>
+</p>
 
 <script>
 (function () {

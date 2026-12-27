@@ -166,18 +166,18 @@ ui_start(
             <form method="post" action="admin-prompts.php" class="prompt-form">
                 <input type="hidden" name="canal" value="<?= h($canal) ?>">
 
+                <div class="ph-chips ph-chips--row" data-target="prompt-<?= h($canal) ?>">
+                    <span class="ph-label">Insertar:</span>
+                    <?php foreach (ajustes_placeholders() as $placeholder => $descripcion): ?>
+                        <button type="button" class="ph-chip" data-ph="<?= h($placeholder) ?>" title="<?= h($descripcion) ?>">
+                            <?= h($placeholder) ?>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+
                 <div class="grid-2">
                     <div class="field">
                         <label class="label" for="prompt-<?= h($canal) ?>">Instrucciones para la IA</label>
-
-                        <div class="ph-chips ph-chips--row" data-target="prompt-<?= h($canal) ?>">
-                            <span class="ph-label">Insertar:</span>
-                            <?php foreach (ajustes_placeholders() as $placeholder => $descripcion): ?>
-                                <button type="button" class="ph-chip" data-ph="<?= h($placeholder) ?>" title="<?= h($descripcion) ?>">
-                                    <?= h($placeholder) ?>
-                                </button>
-                            <?php endforeach; ?>
-                        </div>
 
                         <textarea class="input code-area prompt-area prompt-box"
                             id="prompt-<?= h($canal) ?>"

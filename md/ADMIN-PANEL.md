@@ -59,7 +59,13 @@ La verificación usa `ajustes_meta_probar()` (GET a Graph API sin publicar) al c
 
 Ambos botones se **ocultan** cuando está activa la pestaña **Instructivo**.
 
+### Almacenamiento
+
+Al pie se muestra la línea **Almacenamiento actual** con la ubicación efectiva de cada valor: `phpMyAdmin · tabla configuracion (<clave>)`, `archivo .env (<VARIABLE>)`, `token de Página (respaldo)` o `Sin configurar` (helper `ajustes_ubicacion()`).
+
 ### Pestaña Instructivo
+
+Se organiza con un **menú lateral de navegación por anclas** (`.instructivo-layout` / `.instructivo-nav`) que lleva a cada sección (`#inst-requisitos`, `#inst-app`, `#inst-usuario`, `#inst-token`, `#inst-ids`, `#inst-cargar`, `#inst-errores`), con etiquetas `.badge` por paso. El contenido va en una sola columna a la derecha del menú (en móvil el menú pasa a horizontal).
 
 Resumen guiado por `Instructivo-Meta-Graph-API.md`:
 
@@ -96,6 +102,7 @@ Panel único con el estilo del brand (sin pestañas) y campos en **2 columnas ×
 - Campos vacíos no modifican lo guardado.
 - Eliminados: párrafo introductorio, badges de estado, orígenes, checkboxes de borrar, hints y nota final.
 - Botón único **Guardar webhook**.
+- Al pie se muestra **Almacenamiento actual** (URL y Secreto: `phpMyAdmin · tabla configuracion (<clave>)` o `archivo .env (<VARIABLE>)`).
 - Se usa en `MakeClient` y `webhook-make.php`, firmando con `X-Autopub-Signature`.
 
 ---
@@ -131,6 +138,12 @@ Debajo de **Clave actual** en cada pestaña:
 - **Texto**: **Guardar clave** y **Probar conexión**.
 - **Imágenes**: **Guardar clave**.
 
+### Almacenamiento
+
+Al pie se muestra **Almacenamiento actual**:
+- Texto: `phpMyAdmin · tabla configuracion (ia_api_key_texto)` o `archivo .env (OPENROUTER_API_KEY)`.
+- Imágenes: `phpMyAdmin · tabla configuracion (ia_api_key_imagen)` o `Sin configurar`.
+
 ### Eliminado
 
 Párrafos introductorios, badges de origen, checkboxes de borrar, hints y la sección **Modelos en uso**.
@@ -145,11 +158,9 @@ Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagra
 
 ### Editor en 2 columnas
 
-- **Izquierda — Instrucciones para la IA**:
-  - Chips de placeholders **en una sola fila** con scroll horizontal (`.ph-chips.ph-chips--row`).
-  - Textarea del prompt (`.prompt-box`, altura fija 420 px con scroll vertical).
-- **Derecha — Prompt final**:
-  - Vista previa del prompt completo con datos de ejemplo (`.editor-preview.prompt-box`, misma altura fija de 420 px con scroll vertical).
+- **Arriba de las columnas**: chips de placeholders **Insertar:** en una sola fila con scroll horizontal (`.ph-chips.ph-chips--row`), a ancho completo, encima de *Instrucciones para la IA* y *Prompt final*.
+- **Izquierda — Instrucciones para la IA**: textarea del prompt (`.prompt-box`, altura fija 420 px con scroll vertical).
+- **Derecha — Prompt final**: vista previa del prompt completo con datos de ejemplo (`.editor-preview.prompt-box`, misma altura fija de 420 px con scroll vertical).
 
 ### Sincronización en vivo
 
