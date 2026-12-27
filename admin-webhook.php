@@ -136,7 +136,7 @@ ui_start(
                 <div class="field">
                     <label class="label" for="webhook_url">URL nueva</label>
                     <input class="input" type="url" id="webhook_url" name="webhook_url" autocomplete="off"
-                        placeholder="https://...">
+                        placeholder="URL del webhook de Make o n8n (ej. https://hook.us1.make.com/...)">
                 </div>
                 <div class="field">
                     <label class="label">Secreto HMAC actual</label>
@@ -149,7 +149,7 @@ ui_start(
                 <div class="field">
                     <label class="label" for="webhook_secret">Secreto HMAC nuevo</label>
                     <input class="input" type="password" id="webhook_secret" name="webhook_secret" autocomplete="off"
-                        placeholder="Dejalo vacío para conservar el actual">
+                        placeholder="Secreto HMAC de 32 caracteres (dejalo vacío para conservar el actual)">
                 </div>
             </div>
 

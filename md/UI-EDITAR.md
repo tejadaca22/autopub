@@ -108,6 +108,10 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - Se mantienen los botones **Guardar credenciales** y **Probar conexión**; los campos vacíos no modifican el valor guardado.
 - Se eliminaron del encabezado la etiqueta **Administración**, el subtítulo **«Configurá los IDs y tokens de Facebook e Instagram sin editar el .env del servidor.»** y los botones **Prompts de IA**, **APIs de IA** y **Webhook**.
 - `clases/Ui.php`: `ui_start()` omite el `<p class="eyebrow">` cuando el texto está vacío (usado por Meta y Webhook).
+- Debajo de **Token Fanpage actual** y **Token Instagram actual** se muestra:
+  - Etiqueta de estado: **Correcto** (verde), **Con error** (rojo) o **Sin configurar** (amarillo), según la verificación real contra Graph API (`ajustes_meta_probar`).
+  - Tipo de conexión: **Meta Graph API**.
+- Nueva pestaña **Instructivo** con la guía paso a paso para obtener los tokens (requisitos, app y casos de uso, permisos, Usuario del sistema y activos, generar/verificar el token, obtener IDs, cargar en Autopub y errores comunes). En esa pestaña se ocultan los botones de guardar/probar.
 
 ## 4) `admin-webhook.php` (Administración → Webhook)
 
@@ -117,6 +121,9 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - Eliminados: el párrafo introductorio (`panel-lead`), las leyendas de origen (`Origen de la URL`, `Origen del secreto`), el badge **Activo/Sin configurar** con el estado, los checkboxes **«Borrar… y volver a usar el del .env»**, los hints de ayuda y la nota final.
 - Los campos nuevos vacíos no modifican el valor guardado; si la URL no es válida se muestra el error.
 - Se mantiene el botón **Guardar webhook**.
+- Placeholders de ayuda:
+  - **URL nueva**: «URL del webhook de Make o n8n (ej. https://hook.us1.make.com/...)».
+  - **Secreto HMAC nuevo**: «Secreto HMAC de 32 caracteres (dejalo vacío para conservar el actual)».
 
 ## 5) `admin-api.php` (Administración → APIs de IA)
 
@@ -126,6 +133,9 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - Eliminados: los párrafos introductorios, los badges de estado y origen (`Origen: .env/Base de datos`), los checkboxes de borrar, los hints y la sección **Modelos en uso**.
 - La pestaña **Texto** mantiene **Guardar clave** y **Probar conexión**; la pestaña **Imágenes** mantiene **Guardar clave**.
 - Los campos vacíos no modifican el valor guardado; el backend ya no procesa checkboxes de borrado.
+- Debajo de **Clave actual** (en Texto e Imágenes) se muestra:
+  - Etiqueta de estado: **Correcto** (verde), **Con error** (rojo) o **Sin configurar** (amarillo). En Texto se verifica contra OpenRouter; en Imágenes se muestra **Correcto** si hay clave guardada.
+  - **Modelo actual**: `OPENROUTER_MODEL_TEXT` en Texto y **PHP GD** en Imágenes.
 
 ## 6) `admin-prompts.php` (Administración → Prompts de IA)
 
@@ -136,3 +146,6 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
   - Derecha: **Prompt final** (vista previa con datos de ejemplo, antes oculta en un `<details>`).
 - Eliminados: el párrafo introductorio (`panel-lead`), el hint largo bajo el textarea y la fecha de última actualización en el encabezado de cada canal (queda solo **Personalizado** / **Predeterminado**).
 - Se mantienen **Guardar prompt** y **Restaurar predeterminado**.
+- Los chips de placeholders **Insertar:** se muestran en una sola fila con scroll horizontal (`.ph-chips--row`).
+- Las cajas **Instrucciones para la IA** y **Prompt final** tienen la misma altura fija (420 px) con scroll vertical (`.prompt-box`).
+- **Sincronización en vivo**: al escribir en *Instrucciones para la IA* (o insertar un placeholder) se actualiza en tiempo real *Prompt final* sin recargar, replicando el reemplazo de placeholders, el bloque de datos y el formato de respuesta (`script.prompt-demo` por canal).

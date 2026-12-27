@@ -146,8 +146,14 @@ ui_start(
         <?php
         $prompt = ajustes_prompt($canal);
         $esPersonalizado = ajustes_prompt_personalizado($canal);
-        $actualizado = $esPersonalizado ? ajustes_actualizado_en(ajustes_clave_prompt($canal)) : '';
         $promptFinal = ajustes_prompt_completo($canal, $ofertaDemo, '[ENLACE_AL_BLOG]');
+        $demoValores = ajustes_valores_prompt($ofertaDemo, $canal, '[ENLACE_AL_BLOG]');
+        $demoDatos = ajustes_bloque_datos($ofertaDemo, $canal, '[ENLACE_AL_BLOG]');
+        $demoRespuesta = ajustes_bloque_respuesta($canal);
+        $demoJson = json_encode(
+            ['valores' => $demoValores, 'datos' => $demoDatos, 'respuesta' => $demoRespuesta],
+            JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+        );
         ?>
         <section class="tab-panel<?= $canalActivo === $canal ? ' active' : '' ?>" id="panel-<?= h($canal) ?>" role="tabpanel">
             <div class="panel-head">
@@ -164,7 +170,7 @@ ui_start(
                     <div class="field">
                         <label class="label" for="prompt-<?= h($canal) ?>">Instrucciones para la IA</label>
 
-                        <div class="ph-chips" data-target="prompt-<?= h($canal) ?>">
+                        <div class="ph-chips ph-chips--row" data-target="prompt-<?= h($canal) ?>">
                             <span class="ph-label">Insertar:</span>
                             <?php foreach (ajustes_placeholders() as $placeholder => $descripcion): ?>
                                 <button type="button" class="ph-chip" data-ph="<?= h($placeholder) ?>" title="<?= h($descripcion) ?>">
@@ -173,18 +179,21 @@ ui_start(
                             <?php endforeach; ?>
                         </div>
 
-                        <textarea class="input code-area prompt-area"
+                        <textarea class="input code-area prompt-area prompt-box"
                             id="prompt-<?= h($canal) ?>"
                             name="prompt"
+                            data-preview="preview-<?= h($canal) ?>"
                             rows="22"
                             spellcheck="false"><?= h($prompt) ?></textarea>
                     </div>
 
                     <div class="field">
                         <label class="label">Prompt final</label>
-                        <pre class="editor-preview" style="margin:0;"><?= h($promptFinal) ?></pre>
+                        <pre class="editor-preview prompt-box" id="preview-<?= h($canal) ?>" style="margin:0;"><?= h($promptFinal) ?></pre>
                     </div>
                 </div>
+
+                <script type="application/json" class="prompt-demo" data-canal="<?= h($canal) ?>"><?= $demoJson ?></script>
 
                 <div class="form-actions">
                     <button type="submit" name="accion" value="guardar" class="btn btn-primary"<?= $dbOk ? '' : ' disabled' ?>>
@@ -227,6 +236,35 @@ ui_start(
         });
     });
 
+    // Sincronización en vivo: Instrucciones -> Prompt final
+    var demos = {};
+    Array.prototype.slice.call(document.querySelectorAll('script.prompt-demo')).forEach(function (el) {
+        try {
+            demos[el.dataset.canal] = JSON.parse(el.textContent);
+        } catch (e) {}
+    });
+
+    function renderPreview(textarea) {
+        var previewId = textarea.dataset.preview;
+        var preview = previewId ? document.getElementById(previewId) : null;
+        if (!preview) return;
+        var panel = textarea.closest('.tab-panel');
+        var canal = panel ? panel.id.replace('panel-', '') : '';
+        var demo = demos[canal];
+        if (!demo) return;
+
+        var texto = textarea.value;
+        Object.keys(demo.valores).forEach(function (ph) {
+            texto = texto.split(ph).join(demo.valores[ph]);
+        });
+        texto = texto.replace(/\s+$/, '');
+        preview.textContent = texto + "\n\n" + demo.datos + "\n\n" + demo.respuesta;
+    }
+
+    Array.prototype.slice.call(document.querySelectorAll('textarea[data-preview]')).forEach(function (textarea) {
+        textarea.addEventListener('input', function () { renderPreview(textarea); });
+    });
+
     // Insertar placeholder en la posición del cursor
     Array.prototype.slice.call(document.querySelectorAll('.ph-chips')).forEach(function (grupo) {
         var textarea = document.getElementById(grupo.dataset.target);
@@ -245,6 +283,7 @@ ui_start(
             textarea.focus();
             var pos = inicio + ph.length;
             textarea.setSelectionRange(pos, pos);
+            renderPreview(textarea);
         });
     });
 })();

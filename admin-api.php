@@ -81,6 +81,14 @@ if (isset($_GET['msg'])) {
 $textoEfectiva = ajustes_api_texto();
 $imagenGuardada = trim(ajustes_get(AJUSTES_CLAVE_API_IMAGEN));
 
+// Estado de las claves para las etiquetas
+$textoEstado = 'sin';
+if ($textoEfectiva !== '') {
+    $textoChequeo = $prueba !== null ? $prueba : ajustes_probar_api_texto($textoEfectiva);
+    $textoEstado = $textoChequeo['ok'] ? 'ok' : 'error';
+}
+$imagenEstado = $imagenGuardada === '' ? 'sin' : 'ok';
+
 if ($prueba !== null) {
     if ($prueba['ok']) {
         $mensaje = 'Prueba de API Key de texto: ' . $prueba['mensaje'];
@@ -140,6 +148,12 @@ ui_start(
                     <div class="api-key-value" id="api_texto_actual">
                         <?= $textoEfectiva !== '' ? h(ajustes_mascarar($textoEfectiva) . ' (' . strlen($textoEfectiva) . ' caracteres)') : 'Sin configurar' ?>
                     </div>
+                    <div class="api-status" style="margin-top:8px;margin-bottom:0;">
+                        <span class="badge <?= $textoEstado === 'ok' ? 'publicado' : ($textoEstado === 'error' ? 'error' : 'pendiente_ia') ?>">
+                            <?= $textoEstado === 'ok' ? 'Correcto' : ($textoEstado === 'error' ? 'Con error' : 'Sin configurar') ?>
+                        </span>
+                    </div>
+                    <p class="hint">Modelo actual: <strong><?= h(OPENROUTER_MODEL_TEXT) ?></strong></p>
                 </div>
                 <div class="field">
                     <label class="label" for="api_texto">Clave nueva</label>
@@ -168,6 +182,12 @@ ui_start(
                     <div class="api-key-value" id="api_imagen_actual">
                         <?= $imagenGuardada !== '' ? h(ajustes_mascarar($imagenGuardada) . ' (' . strlen($imagenGuardada) . ' caracteres)') : 'Sin configurar' ?>
                     </div>
+                    <div class="api-status" style="margin-top:8px;margin-bottom:0;">
+                        <span class="badge <?= $imagenEstado === 'ok' ? 'publicado' : ($imagenEstado === 'error' ? 'error' : 'pendiente_ia') ?>">
+                            <?= $imagenEstado === 'ok' ? 'Correcto' : ($imagenEstado === 'error' ? 'Con error' : 'Sin configurar') ?>
+                        </span>
+                    </div>
+                    <p class="hint">Modelo actual: <strong>PHP GD</strong></p>
                 </div>
                 <div class="field">
                     <label class="label" for="api_imagen">Clave nueva</label>

@@ -1604,6 +1604,20 @@ label.select-all input,
 }
 .prompt-area { min-height: 420px; }
 
+.ph-chips--row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.ph-chips--row .ph-chip { flex: 0 0 auto; white-space: nowrap; }
+
+.prompt-box {
+  height: 420px;
+  min-height: 420px;
+  max-height: 420px;
+  overflow: auto;
+}
+
 .prompt-preview {
   margin-top: 16px;
   border: 1px solid var(--line);
