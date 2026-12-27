@@ -68,7 +68,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
    - Blog: imagen de portada arriba de Título SEO; luego resumen SEO, etiquetas y el bloque de código HTML y vista previa HTML en dos columnas.
    - Redes: descripción/copy (con enlace al blog, sin contacto ni postulación) e imagen de la plataforma.
 4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
-5. **Publicar en redes** → botones **"Publicar en Facebook / Instagram / Historia de Facebook / Historia de Instagram"** publican directo por Meta Graph API y marcan la pieza como publicada; **LinkedIn** sigue con Make. Incluye "Copiar texto" y "Descargar imagen" para publicar manualmente. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
+5. **Publicar en redes** → botón **"Publicar"** en cada pestaña: Facebook e Instagram (feed e historias) publican directo por Meta Graph API y marcan la pieza como publicada; **LinkedIn** sigue con Make. Cuando hay URL pública guardada (`url_publicada`), aparece **"Ver ↗"** para abrir la publicación y en la cabecera se muestran los accesos **Blog / FB / IG / LI**. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
 6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), columna **Estado** con chips Blog / FB / IG / LI (verde = publicado, ámbar = blog listo como borrador, gris = sin publicar) + filtro por estado (todos, blog publicado, alguna red, completo, sin publicar) y orden ascendente/descendente por columna. Selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
 7. **Administración** → grupo en el menú lateral con dos subpáginas:
    - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram) con placeholders (`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{url_blog}}`, etc.) y botón para restaurar el predeterminado. El bloque de datos y el JSON de respuesta se agregan automáticamente.
@@ -222,7 +222,7 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
      WEBHOOK_SECRET=un_texto_largo_y_aleatorio
      ```
    - Si no hay valor guardado en la base de datos, el sistema usa el del `.env`; desde la página Webhook también se puede borrar lo guardado para volver al `.env`.
-3. Desde `editar.php` → pestaña de la red → botón **"Publicar en Make"** se envía **solo esa pieza** (texto + URL pública de la imagen + URL del blog) con firma HMAC en el header `X-Autopub-Signature`.
+3. Desde `editar.php` → pestaña de la red → botón **"Publicar"** (envía a Make) se envía **solo esa pieza** (texto + URL pública de la imagen + URL del blog) con firma HMAC en el header `X-Autopub-Signature`.
    - También se puede disparar por URL:
      ```
      https://tudominio.com/webhook-make.php?oferta_id=123&plataforma=facebook
@@ -246,7 +246,7 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
    ```
 5. En Make: usar los datos para publicar en Facebook/Instagram/LinkedIn (Meta requiere que `url_imagen` sea pública y accesible). Terminar el escenario con un módulo **Webhook Response** (HTTP 200 + JSON); la respuesta se muestra en el popup de `editar.php`.
    - Para **historias** (`plataforma: facebook_historia` o `instagram_historia`), el escenario necesita rutas propias con módulos HTTP contra Meta Graph API (Make no tiene módulo nativo de historias). Autopub ya envía el texto, la URL pública de la imagen vertical 1080×1920 y la plataforma; ver `make/README.md` → **Historias**.
-6. Si Make responde 2xx con un JSON que confirma la publicación (`success: true` + `id`, `post_id` o `urn`), la pieza pasa automáticamente a `publicado` y el ID queda en `log_ejecucion`. Si Make responde 2xx pero sin ID (por ejemplo `Accepted`), la pieza queda en `enviado_make` y se confirma a mano con **"Marcar como publicada"**.
+6. Si Make responde 2xx con un JSON que confirma la publicación (`success: true` + `id`, `post_id` o `urn`), la pieza pasa automáticamente a `publicado`, el ID queda en `log_ejecucion` y, si la respuesta trae `url` / `url_publicada` / `permalink` / `post_url`, se guarda en `url_publicada` para el botón **"Ver ↗"**. Si Make responde 2xx pero sin ID (por ejemplo `Accepted`), la pieza queda en `enviado_make`.
 7. Para verificar la firma HMAC en n8n: nodo Crypto → HMAC SHA256 del body raw con `WEBHOOK_SECRET` y comparar con `X-Autopub-Signature`. En Make, el Webhook puede validarse con una URL larga y secreta; si se requiere HMAC estricto, usar un módulo HTTP intermedio o n8n.
 
 ---
@@ -370,7 +370,7 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ### `editar.php` — pestañas, Historias y barra sticky
 - ✅ Pestañas renombradas para que entren en una sola fila sin scroll: **"Oferta laboral"** (`datos`), **"Blog"** (`blog`), **"Facebook"** (`facebook`), **"Historia de Facebook"** (`facebook_historia`), **"Instagram"** (`instagram`), **"Historia de Instagram"** (`instagram_historia`) y **"LinkedIn"** (`linkedin`).
-- ✅ Nuevas pestañas **"Historia de Facebook"** e **"Historia de Instagram"**, con el mismo flujo que las redes de feed: Generar texto con IA, Guardar cambios, Publicar en Make, Marcar como publicada, Copiar texto y Descargar imagen.
+- ✅ Nuevas pestañas **"Historia de Facebook"** e **"Historia de Instagram"**, con el mismo flujo que las redes de feed: Generar texto con IA, Guardar cambios, Publicar y Ver ↗.
 - ✅ Cada historia es una pieza independiente en `piezas_redes_sociales` con `plataforma` = `facebook_historia` / `instagram_historia` y texto propio. Se generan con los prompts editables `prompt_facebook_historia` y `prompt_instagram_historia` (Administración → Prompts de IA).
 - ✅ Imagen vertical **1080×1920** generada con PHP GD en `generado/social/facebook_historia/<id>_facebook_historia.jpg` e `generado/social/instagram_historia/<id>_instagram_historia.jpg`; en su pestaña se muestra más angosta (`.tab-panel--historia`). La composición vertical deja libres las zonas de UI de Meta arriba y abajo.
 - ✅ `editar_asegurar_plataformas_historia()` consulta `information_schema.COLUMNS` y amplía el `ENUM` de `piezas_redes_sociales.plataforma` solo si faltan los valores nuevos (`facebook_historia`, `instagram_historia`); si no hay permisos, registra `migracion_error` sin romper la carga.

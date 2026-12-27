@@ -1,0 +1,72 @@
+# Cambios de UI en `editar.php` e `index.php`
+
+Resumen de la devolución aplicada sobre la pantalla de gestión de ofertas.
+
+## 1) `editar.php`
+
+### 1.1 Oferta laboral
+- Se eliminó el texto: «Al generar un texto con IA o publicar se guardan automáticamente estos datos.»
+- El título del panel pasó de **"Datos de la oferta"** a **"Datos crudos de la oferta"**.
+
+### 1.2 Blog
+- Se eliminó el párrafo introductorio del panel.
+- **"Bloque de código HTML"** y **"Vista previa HTML"** tienen la misma altura (`min-height: 420px`) y la vista previa se actualiza en vivo al escribir (sin recargar), igual que un editor markdown con preview.
+- Botón **"Publicar en blog"** → **"Publicar"**.
+- Botón **"Ver artículo en el blog ↗"** → **"Ver ↗"**.
+
+### 1.3 Facebook
+- Se eliminó el párrafo introductorio del panel.
+- Botón **"Publicar en Facebook"** → **"Publicar"**.
+- Se agregó **"Ver ↗"** cuando la pieza tiene URL pública guardada.
+- Se eliminó **"Copiar texto"** y **"Descargar imagen"**.
+
+### 1.4 Historia de Facebook
+- Se eliminó el párrafo introductorio del panel.
+- Botón **"Publicar en Historia de Facebook"** → **"Publicar"**.
+- Se agregó **"Ver ↗"** cuando la pieza tiene URL pública guardada.
+
+### 1.5 Instagram
+- Se eliminó el párrafo introductorio del panel.
+- Botón **"Publicar en Instagram"** → **"Publicar"**.
+- Se agregó **"Ver ↗"** cuando la pieza tiene URL pública guardada (se obtiene vía Graph API el `permalink` de la publicación).
+- Se eliminó **"Copiar texto"**.
+
+### 1.6 Historia de Instagram
+- Se eliminó el párrafo introductorio del panel.
+- Botón **"Publicar en Historia de Instagram"** → **"Publicar"**.
+- Se agregó **"Ver ↗"** cuando la pieza tiene URL pública guardada (se intenta `permalink` y, si no existe, se arma la URL de la historia con el username de la cuenta).
+
+### 1.7 Artículo para LinkedIn
+- Se eliminó el párrafo introductorio del panel.
+- Botón **"Publicar en Make"** → **"Publicar"**.
+- Se eliminó **"Marcar como publicada"**.
+- Se eliminó **"Copiar texto"**.
+- Se agregó **"Ver ↗"** cuando Make devuelve una URL pública (`url`, `url_publicada`, `permalink` o `post_url`).
+
+### 1.8 Cabecera
+- Se eliminó **"Ver en el blog ↗"**.
+- Se agregaron botones condicionales según las URLs guardadas:
+  - **Blog ↗** → URL del artículo en Blogger (`ofertas_laborales.url_blog`).
+  - **FB ↗** → URL del post de Facebook (`url_publicada`).
+  - **IG ↗** → URL del post de Instagram (`url_publicada`).
+  - **LI ↗** → URL del post de LinkedIn (`url_publicada`).
+
+## 2) `index.php` / menú lateral
+- Se eliminó el enlace **"Ver blog ↗"** del rail (definido en `clases/Ui.php`).
+
+## Soporte de datos y URLs
+
+- Nueva columna `url_publicada VARCHAR(500)` en `piezas_redes_sociales`, creada automáticamente por `editar_asegurar_url_publicada()` (se ejecuta al cargar `editar.php`).
+- **Facebook (feed e historia)**: al publicar por Meta se guarda `https://www.facebook.com/<META_PAGE_ID>/posts/<id>`.
+- **Instagram (feed)**: al publicar por Meta se consulta el `permalink` del media y se guarda.
+- **Instagram (historia)**: se intenta el `permalink`; si no está disponible, se arma `https://www.instagram.com/stories/<username>/<media_id>/`.
+- **LinkedIn**: al confirmarse la publicación vía Make se guarda la URL que devuelva el webhook (si viene).
+- Los botones **"Ver ↗"** solo se muestran si hay una URL guardada.
+
+## Archivos tocados
+
+- `editar.php`: textos, botones, sincronización en vivo, migración y guardado de `url_publicada`, cabecera con accesos por red.
+- `clases/MetaClient.php`: métodos `obtenerPermalinkInstagram()` y `obtenerUsernameInstagram()`.
+- `clases/Ui.php`: eliminación del enlace "Ver blog ↗" del rail.
+- `assets/app.css`: igualación de alturas del editor y la vista previa HTML.
+- `md/README.md`: documentación actualizada.

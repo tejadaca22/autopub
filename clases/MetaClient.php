@@ -291,6 +291,64 @@ final class MetaClient
     }
 
     // ------------------------------------------------------------------
+    // CONSULTAS DE PUBLICACIÓN (URL pública)
+    // ------------------------------------------------------------------
+
+    /**
+     * Devuelve el permalink público de una publicación de Instagram (feed).
+     * Para historias puede no existir; en ese caso devuelve null.
+     */
+    public static function obtenerPermalinkInstagram(string $mediaId, string $accessToken): ?string
+    {
+        if ($mediaId === '' || $accessToken === '') {
+            return null;
+        }
+        $code = 0;
+        $err = '';
+        $resp = self::getJson(
+            self::graphBase() . '/' . rawurlencode($mediaId)
+            . '?fields=permalink&access_token=' . rawurlencode($accessToken),
+            $code,
+            $err
+        );
+        if ($resp === false) {
+            return null;
+        }
+        $data = json_decode((string)$resp, true);
+        if (!is_array($data) || empty($data['permalink'])) {
+            return null;
+        }
+        return (string)$data['permalink'];
+    }
+
+    /**
+     * Devuelve el nombre de usuario de la cuenta de Instagram
+     * (se usa para armar la URL de la historia).
+     */
+    public static function obtenerUsernameInstagram(string $igUserId, string $accessToken): ?string
+    {
+        if ($igUserId === '' || $accessToken === '') {
+            return null;
+        }
+        $code = 0;
+        $err = '';
+        $resp = self::getJson(
+            self::graphBase() . '/' . rawurlencode($igUserId)
+            . '?fields=username&access_token=' . rawurlencode($accessToken),
+            $code,
+            $err
+        );
+        if ($resp === false) {
+            return null;
+        }
+        $data = json_decode((string)$resp, true);
+        if (!is_array($data) || empty($data['username'])) {
+            return null;
+        }
+        return (string)$data['username'];
+    }
+
+    // ------------------------------------------------------------------
     // Helpers HTTP
     // ------------------------------------------------------------------
 

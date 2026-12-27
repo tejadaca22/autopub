@@ -643,6 +643,21 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                     if ($idPublicacion !== '') {
                                         if (in_array($plataforma, ['facebook', 'facebook_historia'], true)) {
                                             $urlMeta = 'https://www.facebook.com/' . (string)META_PAGE_ID . '/posts/' . $idPublicacion;
+                                        } elseif ($plataforma === 'instagram') {
+                                            $permalink = MetaClient::obtenerPermalinkInstagram($idPublicacion, (string)META_IG_ACCESS_TOKEN);
+                                            if ($permalink !== null) {
+                                                $urlMeta = $permalink;
+                                            }
+                                        } elseif ($plataforma === 'instagram_historia') {
+                                            $permalink = MetaClient::obtenerPermalinkInstagram($idPublicacion, (string)META_IG_ACCESS_TOKEN);
+                                            if ($permalink !== null) {
+                                                $urlMeta = $permalink;
+                                            } else {
+                                                $usernameIg = MetaClient::obtenerUsernameInstagram((string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+                                                if ($usernameIg !== null) {
+                                                    $urlMeta = 'https://www.instagram.com/stories/' . rawurlencode($usernameIg) . '/' . rawurlencode($idPublicacion) . '/';
+                                                }
+                                            }
                                         }
                                     }
                                     if ($urlMeta !== '') {
@@ -710,8 +725,11 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                         }
                                     }
                                 }
-                                if (isset($datosMake['url']) && is_scalar($datosMake['url'])) {
-                                    $urlPublicacion = trim((string)$datosMake['url']);
+                                foreach (['url', 'url_publicada', 'permalink', 'post_url'] as $campoUrl) {
+                                    if (isset($datosMake[$campoUrl]) && is_scalar($datosMake[$campoUrl]) && trim((string)$datosMake[$campoUrl]) !== '') {
+                                        $urlPublicacion = trim((string)$datosMake[$campoUrl]);
+                                        break;
+                                    }
                                 }
                             }
 
@@ -906,11 +924,12 @@ if ($oferta) {
     if (!empty($oferta['url_blog'])) {
         $btnsHeader[] = '<a href="' . h($oferta['url_blog']) . '" target="_blank" rel="noopener" class="btn btn-primary">Blog ↗</a>';
     }
-    foreach (['facebook', 'instagram', 'linkedin'] as $redH) {
+    $labelsHeader = ['facebook' => 'FB', 'instagram' => 'IG', 'linkedin' => 'LI'];
+    foreach ($labelsHeader as $redH => $labelH) {
         $piezaH = $piezas[$redH] ?? null;
         $urlH = !empty($piezaH['url_publicada']) ? (string)$piezaH['url_publicada'] : '';
         if ($urlH !== '') {
-            $btnsHeader[] = '<a href="' . h($urlH) . '" target="_blank" rel="noopener" class="btn btn-primary">' . ucfirst($redH) . ' ↗</a>';
+            $btnsHeader[] = '<a href="' . h($urlH) . '" target="_blank" rel="noopener" class="btn btn-primary">' . h($labelH) . ' ↗</a>';
         }
     }
     if ($btnsHeader) {
@@ -1184,10 +1203,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                         <h2 class="panel-title"><?= $esHistoria ? h($labelRed) : 'Artículo para ' . h($labelRed) ?></h2>
                         <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
                     </div>
-                    <?php if ($esHistoria): ?>
-                        <p class="panel-lead">Generá el texto y la imagen vertical (1080×1920) para esta historia. Se guarda como pieza independiente y se publica directo en <?= h($labelRed) ?> vía Meta Graph API.</p>
-                    <?php endif; ?>
-
                         <div class="toolbar">
                             <button type="submit" name="accion" value="generar_<?= h($red) ?>" class="btn">Generar otro texto con IA</button>
 
@@ -1220,10 +1235,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                 <?php if ($urlVer !== ''): ?>
                                     <a href="<?= h($urlVer) ?>" target="_blank" rel="noopener" class="btn btn-sm">Ver ↗</a>
                                 <?php endif; ?>
-                            <?php endif; ?>
-
-                            <?php if ($imagenRedExiste): ?>
-                                <a href="<?= h(editar_url_archivo($rutaImagenRed)) ?>" download="<?= h($red . '.jpg') ?>" class="btn btn-sm">Descargar imagen</a>
                             <?php endif; ?>
                         </div>
 
