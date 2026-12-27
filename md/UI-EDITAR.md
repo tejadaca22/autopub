@@ -63,10 +63,27 @@ Resumen de la devolución aplicada sobre la pantalla de gestión de ofertas.
 - **LinkedIn**: al confirmarse la publicación vía Make se guarda la URL que devuelva el webhook (si viene).
 - Los botones **"Ver ↗"** solo se muestran si hay una URL guardada.
 
+## Tokens vencidos de Meta (`Session has expired`)
+
+Si al publicar en Facebook o Instagram aparece un error como
+`Error validating access token: Session has expired`, el token de Meta caducó.
+Para actualizarlo sin tocar el `.env` del servidor:
+
+1. Ir a **Administración → Meta** (`admin-meta.php`).
+2. Pegar el Page Access Token y/o el token de Instagram nuevos.
+3. Pulsar **Probar conexión** para verificar que Graph API los acepte.
+4. Pulsar **Guardar credenciales**.
+
+Los valores guardados en la tabla `configuracion` tienen prioridad sobre el `.env`
+y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
+
 ## Archivos tocados
 
-- `editar.php`: textos, botones, sincronización en vivo, migración y guardado de `url_publicada`, cabecera con accesos por red.
+- `editar.php`: textos, botones, sincronización en vivo, migración y guardado de `url_publicada`, cabecera con accesos por red, uso de credenciales Meta administrables.
 - `clases/MetaClient.php`: métodos `obtenerPermalinkInstagram()` y `obtenerUsernameInstagram()`.
-- `clases/Ui.php`: eliminación del enlace "Ver blog ↗" del rail.
+- `clases/Ajustes.php`: helpers `ajustes_meta_*()` y prueba de conexión contra Graph API.
+- `clases/Ui.php`: eliminación del enlace "Ver blog ↗" del rail y acceso **Administración → Meta**.
+- `admin-meta.php`: pantalla para actualizar IDs/tokens de Meta y probar la conexión.
+- `publicar-feed.php` / `publicar-historia.php`: usan las credenciales Meta administrables.
 - `assets/app.css`: igualación de alturas del editor y la vista previa HTML.
-- `md/README.md`: documentación actualizada.
+- `md/README.md` y `md/META-GRAPH-API.md`: documentación actualizada.

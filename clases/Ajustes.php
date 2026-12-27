@@ -478,6 +478,169 @@ function ajustes_mascarar_url(string $url): string
 }
 
 // ------------------------------------------------------------------
+// Meta Graph API (IDs y tokens)
+// ------------------------------------------------------------------
+
+const AJUSTES_CLAVE_META_PAGE_ID    = 'meta_page_id';
+const AJUSTES_CLAVE_META_PAGE_TOKEN = 'meta_page_access_token';
+const AJUSTES_CLAVE_META_IG_USER_ID = 'meta_ig_user_id';
+const AJUSTES_CLAVE_META_IG_TOKEN   = 'meta_ig_access_token';
+
+function ajustes_meta_page_id(): string
+{
+    $guardado = trim(ajustes_get(AJUSTES_CLAVE_META_PAGE_ID));
+    if ($guardado !== '') {
+        return $guardado;
+    }
+    return trim((string)META_PAGE_ID);
+}
+
+function ajustes_meta_page_id_origen(): string
+{
+    if (trim(ajustes_get(AJUSTES_CLAVE_META_PAGE_ID)) !== '') {
+        return 'base de datos';
+    }
+    if (trim((string)META_PAGE_ID) !== '') {
+        return '.env';
+    }
+    return 'sin configurar';
+}
+
+function ajustes_meta_page_token(): string
+{
+    $guardado = trim(ajustes_get(AJUSTES_CLAVE_META_PAGE_TOKEN));
+    if ($guardado !== '') {
+        return $guardado;
+    }
+    return trim((string)META_PAGE_ACCESS_TOKEN);
+}
+
+function ajustes_meta_page_token_origen(): string
+{
+    if (trim(ajustes_get(AJUSTES_CLAVE_META_PAGE_TOKEN)) !== '') {
+        return 'base de datos';
+    }
+    if (trim((string)META_PAGE_ACCESS_TOKEN) !== '') {
+        return '.env';
+    }
+    return 'sin configurar';
+}
+
+function ajustes_meta_ig_user_id(): string
+{
+    $guardado = trim(ajustes_get(AJUSTES_CLAVE_META_IG_USER_ID));
+    if ($guardado !== '') {
+        return $guardado;
+    }
+    return trim((string)META_IG_USER_ID);
+}
+
+function ajustes_meta_ig_user_id_origen(): string
+{
+    if (trim(ajustes_get(AJUSTES_CLAVE_META_IG_USER_ID)) !== '') {
+        return 'base de datos';
+    }
+    if (trim((string)META_IG_USER_ID) !== '') {
+        return '.env';
+    }
+    return 'sin configurar';
+}
+
+function ajustes_meta_ig_token(): string
+{
+    $guardado = trim(ajustes_get(AJUSTES_CLAVE_META_IG_TOKEN));
+    if ($guardado !== '') {
+        return $guardado;
+    }
+    $envIg = trim((string)META_IG_ACCESS_TOKEN);
+    if ($envIg !== '') {
+        return $envIg;
+    }
+    return ajustes_meta_page_token();
+}
+
+function ajustes_meta_ig_token_origen(): string
+{
+    if (trim(ajustes_get(AJUSTES_CLAVE_META_IG_TOKEN)) !== '') {
+        return 'base de datos';
+    }
+    if (trim((string)META_IG_ACCESS_TOKEN) !== '') {
+        return '.env';
+    }
+    if (ajustes_meta_page_token() !== '') {
+        return 'token de Página (respaldo)';
+    }
+    return 'sin configurar';
+}
+
+/**
+ * Prueba las credenciales de Meta contra Graph API (sin publicar nada).
+ *
+ * @return array{ok: bool, pagina: array{ok: bool, mensaje: string}, instagram: array{ok: bool, mensaje: string}}
+ */
+function ajustes_meta_probar(string $pageId, string $pageToken, string $igUserId, string $igToken): array
+{
+    $version = defined('META_API_VERSION') ? META_API_VERSION : 'v20.0';
+    $base = 'https://graph.facebook.com/' . $version;
+
+    $consultar = static function (string $url): array {
+        $ch = curl_init();
+        curl_setopt_array($ch, [
+            CURLOPT_URL            => $url,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 20,
+            CURLOPT_CONNECTTIMEOUT => 10,
+        ]);
+        $respuesta = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $errorCurl = curl_error($ch);
+        curl_close($ch);
+
+        if ($respuesta === false) {
+            return ['ok' => false, 'mensaje' => 'Error de conexión: ' . $errorCurl];
+        }
+        $datos = json_decode((string)$respuesta, true);
+        if (!is_array($datos)) {
+            return ['ok' => false, 'mensaje' => 'Respuesta no JSON (HTTP ' . $httpCode . ').'];
+        }
+        if (isset($datos['error'])) {
+            $msg = (string)($datos['error']['message'] ?? 'Error de Meta');
+            $code = (string)($datos['error']['code'] ?? '');
+            return ['ok' => false, 'mensaje' => $msg . ($code !== '' ? ' (código ' . $code . ')' : '')];
+        }
+        return ['ok' => true, 'datos' => $datos];
+    };
+
+    $pagina = ['ok' => false, 'mensaje' => 'Falta META_PAGE_ID o META_PAGE_ACCESS_TOKEN.'];
+    if (trim($pageId) !== '' && trim($pageToken) !== '') {
+        $r = $consultar($base . '/' . rawurlencode(trim($pageId)) . '?fields=id,name&access_token=' . rawurlencode(trim($pageToken)));
+        if ($r['ok']) {
+            $nombre = (string)($r['datos']['name'] ?? $r['datos']['id'] ?? '');
+            $pagina = ['ok' => true, 'mensaje' => 'Token de Página válido' . ($nombre !== '' ? ': ' . $nombre : '') . '.'];
+        } else {
+            $pagina = ['ok' => false, 'mensaje' => 'Token de Página inválido: ' . $r['mensaje']];
+        }
+    }
+
+    $instagram = ['ok' => false, 'mensaje' => 'Falta META_IG_USER_ID o META_IG_ACCESS_TOKEN.'];
+    if (trim($igUserId) !== '' && trim($igToken) !== '') {
+        $r = $consultar($base . '/' . rawurlencode(trim($igUserId)) . '?fields=username&access_token=' . rawurlencode(trim($igToken)));
+        if ($r['ok']) {
+            $usuario = (string)($r['datos']['username'] ?? $r['datos']['id'] ?? '');
+            $instagram = ['ok' => true, 'mensaje' => 'Token de Instagram válido' . ($usuario !== '' ? ': @' . $usuario : '') . '.'];
+        } else {
+            $instagram = ['ok' => false, 'mensaje' => 'Token de Instagram inválido: ' . $r['mensaje']];
+        }
+    }
+
+    return [
+        'ok'        => $pagina['ok'] && $instagram['ok'],
+        'pagina'    => $pagina,
+        'instagram' => $instagram,
+    ];
+}
+
+// ------------------------------------------------------------------
 // Prompts predeterminados
 // ------------------------------------------------------------------
 

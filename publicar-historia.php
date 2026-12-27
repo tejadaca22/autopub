@@ -6,6 +6,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/clases/MetaClient.php';
+require_once __DIR__ . '/clases/Ajustes.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $ofertaId = filter_input(INPUT_GET, 'oferta_id', FILTER_VALIDATE_INT);
@@ -35,10 +36,10 @@ try {
     }
 
     if ($plataforma === 'facebook_historia') {
-        $res = MetaClient::publicarHistoriaFacebook($imagenPath, (string)META_PAGE_ID, (string)META_PAGE_ACCESS_TOKEN);
+        $res = MetaClient::publicarHistoriaFacebook($imagenPath, ajustes_meta_page_id(), ajustes_meta_page_token());
     } else {
         $imagenUrl = rtrim(APP_URL, '/') . '/generado/social/' . $plataforma . '/' . basename((string)$pieza['archivo_imagen']);
-        $res = MetaClient::publicarHistoriaInstagram($imagenUrl, (string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+        $res = MetaClient::publicarHistoriaInstagram($imagenUrl, ajustes_meta_ig_user_id(), ajustes_meta_ig_token());
     }
 
     if ($res['success']) {

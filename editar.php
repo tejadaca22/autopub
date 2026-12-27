@@ -15,6 +15,7 @@ require_once __DIR__ . '/clases/BlogPublisher.php';
 require_once __DIR__ . '/clases/Ui.php';
 require_once __DIR__ . '/clases/MakeClient.php';
 require_once __DIR__ . '/clases/MetaClient.php';
+require_once __DIR__ . '/clases/Ajustes.php';
 
 $detalleMake = '';
 $detalleLabel = 'Respuesta de Make';
@@ -623,13 +624,13 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                 $texto = (string)$pieza['texto_copia'];
                                 $imagenUrl = rtrim(APP_URL, '/') . '/generado/social/' . $plataforma . '/' . rawurlencode($nombreArchivo);
                                 if ($plataforma === 'facebook') {
-                                    $res = MetaClient::publicarFeedFacebook($imagenPath, $texto, (string)META_PAGE_ID, (string)META_PAGE_ACCESS_TOKEN);
+                                    $res = MetaClient::publicarFeedFacebook($imagenPath, $texto, ajustes_meta_page_id(), ajustes_meta_page_token());
                                 } elseif ($plataforma === 'instagram') {
-                                    $res = MetaClient::publicarFeedInstagram($imagenUrl, $texto, (string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+                                    $res = MetaClient::publicarFeedInstagram($imagenUrl, $texto, ajustes_meta_ig_user_id(), ajustes_meta_ig_token());
                                 } elseif ($plataforma === 'facebook_historia') {
-                                    $res = MetaClient::publicarHistoriaFacebook($imagenPath, (string)META_PAGE_ID, (string)META_PAGE_ACCESS_TOKEN);
+                                    $res = MetaClient::publicarHistoriaFacebook($imagenPath, ajustes_meta_page_id(), ajustes_meta_page_token());
                                 } else {
-                                    $res = MetaClient::publicarHistoriaInstagram($imagenUrl, (string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+                                    $res = MetaClient::publicarHistoriaInstagram($imagenUrl, ajustes_meta_ig_user_id(), ajustes_meta_ig_token());
                                 }
 
                                 $detalleLabel = 'Respuesta de Meta';
@@ -642,18 +643,18 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                     $urlMeta = '';
                                     if ($idPublicacion !== '') {
                                         if (in_array($plataforma, ['facebook', 'facebook_historia'], true)) {
-                                            $urlMeta = 'https://www.facebook.com/' . (string)META_PAGE_ID . '/posts/' . $idPublicacion;
+                                            $urlMeta = 'https://www.facebook.com/' . ajustes_meta_page_id() . '/posts/' . $idPublicacion;
                                         } elseif ($plataforma === 'instagram') {
-                                            $permalink = MetaClient::obtenerPermalinkInstagram($idPublicacion, (string)META_IG_ACCESS_TOKEN);
+                                            $permalink = MetaClient::obtenerPermalinkInstagram($idPublicacion, ajustes_meta_ig_token());
                                             if ($permalink !== null) {
                                                 $urlMeta = $permalink;
                                             }
                                         } elseif ($plataforma === 'instagram_historia') {
-                                            $permalink = MetaClient::obtenerPermalinkInstagram($idPublicacion, (string)META_IG_ACCESS_TOKEN);
+                                            $permalink = MetaClient::obtenerPermalinkInstagram($idPublicacion, ajustes_meta_ig_token());
                                             if ($permalink !== null) {
                                                 $urlMeta = $permalink;
                                             } else {
-                                                $usernameIg = MetaClient::obtenerUsernameInstagram((string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+                                                $usernameIg = MetaClient::obtenerUsernameInstagram(ajustes_meta_ig_user_id(), ajustes_meta_ig_token());
                                                 if ($usernameIg !== null) {
                                                     $urlMeta = 'https://www.instagram.com/stories/' . rawurlencode($usernameIg) . '/' . rawurlencode($idPublicacion) . '/';
                                                 }

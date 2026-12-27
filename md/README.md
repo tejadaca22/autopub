@@ -73,6 +73,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 7. **Administración** → grupo en el menú lateral con dos subpáginas:
    - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram) con placeholders (`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{url_blog}}`, etc.) y botón para restaurar el predeterminado. El bloque de datos y el JSON de respuesta se agregan automáticamente.
    - `admin-api.php`: cambia/guarda la API Key de texto (OpenRouter) y la de imágenes (reservada para futuro; hoy las imágenes usan PHP GD). Muestra las claves enmascaradas y permite probar la de texto contra OpenRouter.
+   - `admin-meta.php`: guarda/actualiza los IDs y tokens de Meta (`META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`) en la tabla `configuracion` con prioridad sobre el `.env`, y tiene botón **Probar conexión** para verificar si los tokens están vigentes. Si un token caduca (`Session has expired`), se pega acá el token nuevo sin tocar el servidor.
 
 ---
 
@@ -186,6 +187,8 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 | `META_PAGE_ACCESS_TOKEN` | Page Access Token (feed e historias de Facebook) | `EAA...` |
 | `META_IG_USER_ID` | ID de la cuenta de Instagram Business | `17841445726861569` |
 | `META_IG_ACCESS_TOKEN` | Token de Instagram Content Publishing (fallback: `META_PAGE_ACCESS_TOKEN`) | `EAA...` |
+
+> Los `META_*` también pueden guardarse desde **Administración → Meta** (`admin-meta.php`), con botón **Probar conexión**. Si un token caduca (`Session has expired`), se actualiza ahí sin tocar el `.env`.
 
 > Guía completa de Meta Graph API (app, permisos, tokens, flujos y errores): [`META-GRAPH-API.md`](META-GRAPH-API.md).
 

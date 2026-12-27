@@ -213,6 +213,16 @@ Si el `.env` queda dentro de `public_html`, el deploy de Git de Hostinger puede 
 
 `config.php` ya define las constantes (`META_API_VERSION`, `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`). La plantilla está en `gitignore/config.example.php` y `gitignore/.env.example` (no se versionan).
 
+### 4.2 Renovar tokens desde la interfaz (`admin-meta.php`)
+
+Los tokens también se pueden guardar en la tabla `configuracion` desde **Administración → Meta** (`admin-meta.php`), que tiene prioridad sobre el `.env`:
+
+1. En Meta for Developers, generar un token de usuario con permisos `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`, `instagram_basic` e `instagram_content_publish`.
+2. Obtener el Page Access Token y el token de Instagram (ver secciones anteriores) y los IDs.
+3. En **Administración → Meta**, pegar los valores nuevos (los campos vacíos conservan el valor actual; los tokens se muestran enmascarados).
+4. Pulsar **Probar conexión**: consulta Graph API sin publicar y avisa si cada token es válido; si aparece `Session has expired`, hay que regenerarlo.
+5. Pulsar **Guardar credenciales**. Las publicaciones (`editar.php`, `publicar-feed.php`, `publicar-historia.php`) usan primero estos valores y, si no hay, vuelven al `.env`.
+
 ---
 
 ## 5. Flujos de publicación (Graph API)
@@ -382,7 +392,8 @@ Respuestas reales de éxito obtenidas:
 | Rol de Instagram en **Pendiente** | La cuenta de Instagram no aceptó la invitación | Aceptarla en la app de Instagram → Apps y sitios web → Invitaciones para evaluadores |
 | Error de permisos al publicar en IG | Cuenta no profesional, no vinculada a la Página, o falta `instagram_content_publish` | Verificar cuenta Business/Creator vinculada y permisos del caso de uso |
 | Instagram rechaza la imagen | `image_url` no pública/HTTPS, formato incorrecto o aspecto inválido | Verificar que `APP_URL/generado/social/...` abra sin login; usar 1080×1920 historias y 1080×1080 feed |
-| Token de Página caducado | Los Page Access Token pueden expirar | Regenerar token desde el Explorador y actualizar `.env` |
+| Token de Página caducado | Los Page Access Token pueden expirar | Regenerar token desde el Explorador y actualizar `.env` o guardarlo desde **Administración → Meta** (`admin-meta.php`) |
+| `Error validating access token: Session has expired on ...` | El token de Página o de Instagram venció | Generar tokens nuevos en Meta y pegarlos en **Administración → Meta** → **Probar conexión** → **Guardar credenciales** (tienen prioridad sobre el `.env`) |
 
 ---
 
