@@ -92,3 +92,14 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - `publicar-feed.php` / `publicar-historia.php`: usan las credenciales Meta administrables.
 - `assets/app.css`: igualación de alturas del editor y la vista previa HTML.
 - `md/README.md` y `md/META-GRAPH-API.md`: documentación actualizada.
+
+## 3) `admin-meta.php` (Administración → Meta)
+
+- La pantalla se rediseñó con el **sistema visual actual de Autopub** (pestañas `.tabs-wrap`/`.tabs`/`.tab-btn` y paneles `.tab-panels`/`.tab-panel`, paleta oscura con acento teal), en lugar de estilos propios de colores claros.
+- Se crearon **2 pestañas**: **Facebook** e **Instagram**.
+- Cada pestaña muestra sus campos en **2 columnas × 2 filas**:
+  - Facebook: **ID Fanpage actual** / **ID Fanpage nuevo** / **Token Fanpage actual** / **Token Fanpage nuevo**.
+  - Instagram: **ID Instagram actual** / **ID Instagram nuevo** / **Token Instagram actual** / **Token Instagram nuevo (Content Publishing)**.
+- Renombrados los campos: `META_PAGE_ID` → **ID Fanpage**, token de Página → **Token de Fanpage**, `META_IG_USER_ID` → **ID Instagram**, y el token de IG como **Token Instagram nuevo (Content Publishing)**.
+- Eliminadas: la leyenda sobre el error `Session has expired` y los token de usuario normal, los checkboxes **«Borrar el token/ID guardado y volver a usar el del .env»**, y las leyendas **«Origen del token: Base de datos»**, **«Token de Página/Instagram cargado»**, **«Si queda vacío, el sistema usa el token de Página como respaldo»** y **««Probar conexión» consulta Graph API sin publicar nada...»**.
+- Se mantienen los botones **Guardar credenciales** y **Probar conexión**; los campos vacíos no modifican el valor guardado.
