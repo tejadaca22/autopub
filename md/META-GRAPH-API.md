@@ -44,23 +44,36 @@ publicar-feed.php / publicar-historia.php  (endpoints HTTP opcionales, devuelven
 4. Anotar el **App ID** y el **App Secret** (Ajustes → Básico). El App Secret no se usa en esta implementación (no hay OAuth propio) y nunca debe subirse al repo.
 5. La app puede quedar **Sin publicar** (modo desarrollo): alcanza para publicar en Páginas y cuentas de Instagram propias con rol en la app. Para uso con terceros se requiere revisión de Meta.
 
-### 2.1 Permisos por caso de uso
+### 2.1 Permisos por caso de uso (dónde se agregan)
 
-En **Casos de uso → Personalizar**:
+Los permisos se agregan **dentro de cada caso de uso**, no en "Ajustes → Básico":
 
-**Página de Facebook** (Administrar todos los aspectos de tu página):
-- `pages_show_list`
-- `pages_read_engagement`
-- `pages_manage_posts`
-- `business_management` ← necesario para listar páginas de un portafolio comercial (Business Manager)
+1. En la app de Meta for Developers → menú lateral **Casos de uso** (Use cases).
+2. En la tarjeta del caso de uso correspondiente, clic en **Personalizar** (Customize).
+3. Se abre la personalización con pestañas/bloques (permisos, configuración, etc.). Buscar la sección **Permisos** (Permissions).
+4. Clic en **Agregar** / **Agregar permisos** (Add), marcar los permisos necesarios y guardar.
+5. Verificar que cada permiso quede con estado **Listo para la prueba** (Ready for testing). Si dice *No agregado* o no aparece, el token no lo va a incluir y la llamada a Graph API fallará con error de permisos (#200 / #100).
 
-**Instagram** (Administrar mensajes y contenido en Instagram):
-- `instagram_basic`
-- `instagram_content_publish`
-- `instagram_manage_messages`
-- `instagram_manage_comments`
+**Caso de uso `Administrar todos los aspectos de tu página` (Página de Facebook):**
 
-Todos deben figurar como **Listo para la prueba**. Si falta `business_management`, `GET /{business-id}/owned_pages` devuelve vacío o error de permisos.
+| Permiso | Para qué se usa |
+|---|---|
+| `pages_show_list` | Listar las Páginas que administra el usuario (`GET /me/accounts`) |
+| `pages_read_engagement` | Leer datos de la Página y la cuenta de Instagram vinculada (`instagram_business_account`) |
+| `pages_manage_posts` | Publicar fotos en el feed (`POST /{page-id}/photos`) e historias (`POST /{page-id}/photo_stories`) |
+| `business_management` | Acceder al **portafolio comercial** (Business Manager) y listar sus páginas con `GET /{business-id}/owned_pages` |
+
+**Caso de uso `Administrar mensajes y contenido en Instagram`:**
+
+| Permiso | Para qué se usa |
+|---|---|
+| `instagram_basic` | Leer datos de la cuenta de Instagram Business (`GET /{ig-user-id}`) |
+| `instagram_content_publish` | Publicar feed e historias en Instagram (`/media` + `/media_publish`) |
+| `instagram_manage_messages` | Solo si además se gestionan DMs (no se usa para publicar) |
+| `instagram_manage_comments` | Solo si además se gestionan comentarios (no se usa para publicar) |
+
+> En Autopub los permisos de Instagram alcanzan con `instagram_basic` + `instagram_content_publish`; los de mensajes/comentarios se dejan porque vienen en el mismo caso de uso.
+> Si falta `business_management`, `GET /{business-id}/owned_pages` devuelve vacío o error de permisos, y no se puede obtener el Page Access Token del portafolio.
 
 ### 2.2 Roles de la app
 
@@ -87,6 +100,67 @@ Caso real: el portafolio **Clientes T** administra la Página **Fundación Codei
    Alternativa sin portafolio: `GET /me/accounts?fields=id,name,access_token`.
 
 > El **Page Access Token** obtenido por `owned_pages`/`accounts` es el que se usa para publicar en la Página. El token de usuario normal no publica en feed/historias de Página igual de bien y puede caducar.
+
+### 3.1 Consultas en el Explorador de Graph API
+
+El **Explorador de Graph API** (Graph API Explorer) es la herramienta web para probar consultas y obtener los IDs y tokens. URL: https://developers.facebook.com/tools/explorer/
+
+**Preparar el Explorador:**
+
+1. Abrir https://developers.facebook.com/tools/explorer/
+2. Arriba a la derecha, en **Aplicación de Meta** (Meta App), seleccionar la app (ej. `ES12`).
+3. En **Tipo de token / Usuario o página**, dejar **Token de usuario** (User Token) para las consultas iniciales.
+4. Abrir **Permisos** (Permissions):
+   - Agregar `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`, `instagram_basic`, `instagram_content_publish` (y `instagram_manage_messages`, `instagram_manage_comments` si se usan).
+   - En algunas versiones hay que usar **Agregar permiso** / **Agregar permisos manualmente** y tildar cada uno; deben quedar tildados en la lista.
+   - Si un permiso no aparece para agregar, revisar que esté agregado en **Casos de uso → Personalizar → Permisos** (ver sección 2.1).
+5. Clic en **Generar token de acceso** (Generate Access Token) → iniciar sesión con la cuenta de Facebook que administra la Página y el portafolio → aceptar los permisos. El token aparece en el campo **Token de acceso**.
+6. Escribir la consulta en el campo **Consulta** (Query) y pulsar **Enviar** (Send). La respuesta JSON aparece a la derecha.
+
+**Consultas útiles (con `GET`):**
+
+```graphql
+# 1) Confirmar el usuario y que el token funciona
+GET /me?fields=id,name
+
+# 2) Páginas administradas directamente por el usuario (incluye Page Access Token)
+GET /me/accounts?fields=id,name,access_token
+
+# 3) Portafolios comerciales (Business Manager) a los que pertenece el usuario
+GET /me/businesses?fields=id,name
+
+# 4) Páginas dentro de un portafolio (requiere business_management)
+#    Reemplazar {business-id} por el id que devolvió la consulta anterior
+GET /{business-id}/owned_pages?fields=id,name,access_token
+
+# 5) Datos de la Página + cuenta de Instagram vinculada
+#    Reemplazar {page-id} por el id de la Página
+GET /{page-id}?fields=id,name,instagram_business_account{id,username},access_token
+
+# 6) Confirmar la cuenta de Instagram y su tipo
+#    Reemplazar {ig-user-id} por el id de instagram_business_account
+GET /{ig-user-id}?fields=id,username,account_type
+```
+
+Resultados esperados (ejemplo real de Autopub, tokens omitidos):
+
+```json
+// GET /me/businesses
+{ "data": [ { "id": "1642148112901469", "name": "Clientes T" } ] }
+
+// GET /1642148112901469/owned_pages?fields=id,name,access_token
+{ "data": [ { "id": "101356978670742", "name": "Fundación Codeins", "access_token": "EAA..." } ] }
+
+// GET /101356978670742?fields=id,name,instagram_business_account{id,username}
+{ "id": "101356978670742", "name": "Fundación Codeins",
+  "instagram_business_account": { "id": "17841445726861569", "username": "fcodeins" } }
+```
+
+- De la consulta 4 (o 2) se copia el **`access_token`** de la Página → `META_PAGE_ACCESS_TOKEN`, y el **`id`** → `META_PAGE_ID`.
+- De la consulta 5 se copia el **`instagram_business_account.id`** → `META_IG_USER_ID`.
+- El **token de Instagram** (`META_IG_ACCESS_TOKEN`) se genera en el caso de uso de Instagram: **Casos de uso → Administrar mensajes y contenido en Instagram → API setup with Unified login / Configurar → Generar tokens de acceso → Agregar cuenta (fcodeins) → Generar token**. Ese token es el específico de Content Publishing; si no se configura, `config.php` usa `META_PAGE_ACCESS_TOKEN` como respaldo (puede o no alcanzar según el caso).
+- Para revisar los permisos y vencimiento de cualquier token: https://developers.facebook.com/tools/debug/accesstoken/ (pegarlo ahí; no compartirlo).
+- El token de usuario generado en el Explorador es de corta duración: sirve para **consultar** y para obtener el Page token; para producción guardar en `.env` los tokens indicados en la sección 4.
 
 ---
 
@@ -320,11 +394,12 @@ Respuestas reales de éxito obtenidas:
 ## 10. Checklist para replicar en un sistema nuevo
 
 - [ ] Crear app en Meta for Developers (tipo Negocio) con los 2 casos de uso.
-- [ ] Agregar permisos de Página (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`) y de Instagram (`instagram_basic`, `instagram_content_publish`, etc.).
+- [ ] Agregar permisos en **Casos de uso → Personalizar → Permisos** (Página: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`; Instagram: `instagram_basic`, `instagram_content_publish`, etc.) y verificar que queden **Listo para la prueba**.
 - [ ] Vincular Página e Instagram Business al portafolio comercial y asignar roles/evaluador.
 - [ ] Aceptar la invitación de evaluador desde Instagram.
+- [ ] En el **Explorador de Graph API**: seleccionar la app, agregar los permisos, generar token de usuario y consultar `GET /me/businesses` → `GET /{business-id}/owned_pages?fields=id,name,access_token` → `GET /{page-id}?fields=instagram_business_account{id,username}`.
 - [ ] Obtener `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN` (`owned_pages`/`accounts` con `business_management`).
-- [ ] Obtener `META_IG_USER_ID` y generar `META_IG_ACCESS_TOKEN` en el caso de uso de Instagram.
+- [ ] Obtener `META_IG_USER_ID` y generar `META_IG_ACCESS_TOKEN` en el caso de uso de Instagram (Generar tokens de acceso).
 - [ ] Guardar todo en `.env` **fuera de `public_html`** y cargar las constantes en tu configuración.
 - [ ] Servir las imágenes desde una URL pública HTTPS (aspecto y pesos correctos).
 - [ ] Implementar los 4 flujos (feed FB, historia FB en 2 pasos, feed IG, historia IG con polling + reintento 9007) y devolver `success/http_code/error/response/id`.
