@@ -154,78 +154,77 @@ ui_start(
     </div>
 <?php endif; ?>
 
-<style>
-.meta-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-.meta-tab { padding: 8px 16px; border: 1px solid #ddd; background: #f5f5f5; cursor: pointer; border-radius: 6px; }
-.meta-tab.active { background: #fff; border-color: #4a6cf7; color: #4a6cf7; font-weight: 600; }
-.meta-panel { display: none; }
-.meta-panel.active { display: block; }
-.meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.meta-field .api-key-value { background:#f9f9f9; padding:8px; border-radius:4px; word-break:break-all; }
-</style>
-
-<form method="post" action="admin-meta.php" class="panel api-card">
-    <div class="panel-head">
-        <h2 class="panel-title">Credenciales de Facebook e Instagram</h2>
-        <span class="panel-meta">Meta Graph API</span>
+<form method="post" action="admin-meta.php">
+    <div class="tabs-wrap">
+        <nav class="tabs" role="tablist" aria-label="Credenciales de Meta">
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="facebook">Facebook</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="instagram">Instagram</button>
+        </nav>
     </div>
 
-    <div class="meta-tabs">
-        <button type="button" class="meta-tab active" data-tab="facebook">Facebook</button>
-        <button type="button" class="meta-tab" data-tab="instagram">Instagram</button>
-    </div>
+    <div class="tab-panels">
+        <div class="tab-panel active" id="panel-facebook">
+            <div class="panel-head">
+                <h2 class="panel-title">Facebook</h2>
+                <span class="panel-meta">Fanpage</span>
+            </div>
 
-    <div class="meta-panel active" id="tab-facebook">
-        <div class="meta-grid">
-            <div class="meta-field field">
-                <label class="label">ID Fanpage actual</label>
-                <div class="api-key-value"><?= $pageIdEfectivo !== '' ? h($pageIdEfectivo) : 'Sin configurar' ?></div>
-            </div>
-            <div class="meta-field field">
-                <label class="label" for="meta_page_id">ID Fanpage nuevo</label>
-                <input class="input" type="text" id="meta_page_id" name="meta_page_id" autocomplete="off"
-                    placeholder="ID numérico de la Página de Facebook">
-            </div>
-            <div class="meta-field field">
-                <label class="label">Token Fanpage actual</label>
-                <div class="api-key-value">
-                    <?= $pageTokenEfectivo !== '' ? h(ajustes_mascarar($pageTokenEfectivo) . ' (' . strlen($pageTokenEfectivo) . ' caracteres)') : 'Sin configurar' ?>
+            <div class="grid-2">
+                <div class="field">
+                    <label class="label">ID Fanpage actual</label>
+                    <div class="api-key-value"><?= $pageIdEfectivo !== '' ? h($pageIdEfectivo) : 'Sin configurar' ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="meta_page_id">ID Fanpage nuevo</label>
+                    <input class="input" type="text" id="meta_page_id" name="meta_page_id" autocomplete="off"
+                        placeholder="ID numérico de la Página de Facebook">
+                </div>
+                <div class="field">
+                    <label class="label">Token Fanpage actual</label>
+                    <div class="api-key-value">
+                        <?= $pageTokenEfectivo !== '' ? h(ajustes_mascarar($pageTokenEfectivo) . ' (' . strlen($pageTokenEfectivo) . ' caracteres)') : 'Sin configurar' ?>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="meta_page_token">Token Fanpage nuevo</label>
+                    <input class="input" type="password" id="meta_page_token" name="meta_page_token" autocomplete="off"
+                        placeholder="EAA... (dejalo vacío para conservar el actual)">
                 </div>
             </div>
-            <div class="meta-field field">
-                <label class="label" for="meta_page_token">Token Fanpage nuevo</label>
-                <input class="input" type="password" id="meta_page_token" name="meta_page_token" autocomplete="off"
-                    placeholder="EAA... (dejalo vacío para conservar el actual)">
+        </div>
+
+        <div class="tab-panel" id="panel-instagram">
+            <div class="panel-head">
+                <h2 class="panel-title">Instagram</h2>
+                <span class="panel-meta">Content Publishing</span>
+            </div>
+
+            <div class="grid-2">
+                <div class="field">
+                    <label class="label">ID Instagram actual</label>
+                    <div class="api-key-value"><?= $igUserIdEfectivo !== '' ? h($igUserIdEfectivo) : 'Sin configurar' ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="meta_ig_user_id">ID Instagram nuevo</label>
+                    <input class="input" type="text" id="meta_ig_user_id" name="meta_ig_user_id" autocomplete="off"
+                        placeholder="ID de la cuenta de Instagram Business">
+                </div>
+                <div class="field">
+                    <label class="label">Token Instagram actual</label>
+                    <div class="api-key-value">
+                        <?= $igTokenEfectivo !== '' ? h(ajustes_mascarar($igTokenEfectivo) . ' (' . strlen($igTokenEfectivo) . ' caracteres)') : 'Sin configurar' ?>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="meta_ig_token">Token Instagram nuevo (Content Publishing)</label>
+                    <input class="input" type="password" id="meta_ig_token" name="meta_ig_token" autocomplete="off"
+                        placeholder="EAA... (dejalo vacío para conservar el actual)">
+                </div>
             </div>
         </div>
     </div>
 
-    <div class="meta-panel" id="tab-instagram">
-        <div class="meta-grid">
-            <div class="meta-field field">
-                <label class="label">ID Instagram actual</label>
-                <div class="api-key-value"><?= $igUserIdEfectivo !== '' ? h($igUserIdEfectivo) : 'Sin configurar' ?></div>
-            </div>
-            <div class="meta-field field">
-                <label class="label" for="meta_ig_user_id">ID Instagram nuevo</label>
-                <input class="input" type="text" id="meta_ig_user_id" name="meta_ig_user_id" autocomplete="off"
-                    placeholder="ID de la cuenta de Instagram Business">
-            </div>
-            <div class="meta-field field">
-                <label class="label">Token Instagram actual</label>
-                <div class="api-key-value">
-                    <?= $igTokenEfectivo !== '' ? h(ajustes_mascarar($igTokenEfectivo) . ' (' . strlen($igTokenEfectivo) . ' caracteres)') : 'Sin configurar' ?>
-                </div>
-            </div>
-            <div class="meta-field field">
-                <label class="label" for="meta_ig_token">Token Instagram nuevo (Content Publishing)</label>
-                <input class="input" type="password" id="meta_ig_token" name="meta_ig_token" autocomplete="off"
-                    placeholder="EAA... (dejalo vacío para conservar el actual)">
-            </div>
-        </div>
-    </div>
-
-    <div class="form-actions">
+    <div class="form-actions" style="margin-top:18px;">
         <button type="submit" name="accion" value="guardar" class="btn btn-primary"<?= $dbOk ? '' : ' disabled' ?>>Guardar credenciales</button>
         <button type="submit" name="accion" value="probar" class="btn" formnovalidate>Probar conexión</button>
     </div>
@@ -233,15 +232,20 @@ ui_start(
 
 <script>
 (function () {
-    var tabs = document.querySelectorAll('.meta-tab');
-    var panels = document.querySelectorAll('.meta-panel');
-    tabs.forEach(function (tab) {
-        tab.addEventListener('click', function () {
-            tabs.forEach(function (t) { t.classList.remove('active'); });
-            panels.forEach(function (p) { p.classList.remove('active'); });
-            tab.classList.add('active');
-            document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    var tabs = document.querySelectorAll('.tab-btn');
+    var panels = document.querySelectorAll('.tab-panel');
+    function show(tabId) {
+        tabs.forEach(function (t) {
+            var active = t.dataset.tab === tabId;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
         });
+        panels.forEach(function (p) {
+            p.classList.toggle('active', p.id === 'panel-' + tabId);
+        });
+    }
+    tabs.forEach(function (t) {
+        t.addEventListener('click', function () { show(t.dataset.tab); });
     });
 })();
 </script>
