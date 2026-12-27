@@ -1,162 +1,347 @@
-# Autopub - Integración directa con Meta Graph API (Historias FB e IG)
+# Autopub — Publicación directa con Meta Graph API (Facebook e Instagram)
 
-Publicación directa de **Historias de Instagram y Facebook** vía Meta Graph API, **sin usar Make/n8n**.
+Guía completa de la implementación que quedó funcionando en Autopub: publicación directa de **feed** e **historias (Stories)** en **Facebook** e **Instagram** por Meta Graph API, **sin Make ni n8n**. Sirve como referencia para replicar el proceso en este u otros sistemas.
 
----
-
-## 1. Crear la app en Meta for Developers
-
-1. Entrá a https://developers.facebook.com/
-2. **Mis apps → Crear app** → elegí el tipo de app (Negocio / Consumer).
-3. Nombre de la app (ej. `Autopub Historias`) y continuá.
-4. En **«Casos de uso»** marcá estos dos:
-   - `Administrar mensajes y contenido en Instagram` (historias, publicaciones, comentarios, DM de IG)
-   - `Administrar todos los aspectos de tu página` (publicar contenido/videos en Página de Facebook)
-5. Seguí el asistente hasta crear la app.
-6. Anotá el **App ID** y el **App Secret** (Ajustes → Básico).
-
-> **Importante:** la app queda en modo **Sin publicar** (modo pruebas). Para publicar con cuentas propias alcanza; para uso con terceros se requiere revisión de Meta.
+> **Resultado validado:** se publicaron historias y publicaciones reales en Facebook e Instagram desde la interfaz de Autopub (`editar.php`) y desde los endpoints `publicar-feed.php` / `publicar-historia.php`. La única red que sigue usando Make es **LinkedIn** (no pertenece a Meta).
 
 ---
 
-## 2. Casos de uso y permisos
+## 1. Arquitectura general
 
-Una vez creada la app, entrá a **Casos de uso** y verificá que estén personalizados:
+```
+editar.php (botones "Publicar en Facebook/Instagram/...")
+        │
+        ├─ acción POST publicar_meta_<plataforma>
+        │   (valida pieza, texto, enlace al blog e imagen;
+        │    llama a MetaClient y marca estado='publicado')
+        │
+        ▼
+clases/MetaClient.php  ──►  https://graph.facebook.com/{version}/...
+        │
+        ├─ publicarFeedFacebook()        → POST /{page-id}/photos (multipart)
+        ├─ publicarHistoriaFacebook()    → 2 pasos: /photos (published=false) + /photo_stories
+        ├─ publicarFeedInstagram()       → contenedor IMAGE + media_publish
+        └─ publicarHistoriaInstagram()   → contenedor STORIES + media_publish
+        ▲
+        │
+publicar-feed.php / publicar-historia.php  (endpoints HTTP opcionales, devuelven JSON)
+```
 
-- **API de Instagram → API setup with Unified login**
-  - Permisos necesarios: `instagram_basic`, `instagram_content_publish`, `instagram_manage_messages`, `instagram_manage_comments`
-  - Crear una configuración (ej. `Autopub Instagram`).
-  - Token: `Token de acceso de usuario del sistema (SUAT)` sin caducidad (si está disponible) o token de usuario normal.
-
-- **Página de Facebook**
-  - Producto de Facebook conectado.
-  - Permisos: `pages_manage_posts`, `pages_read_engagement`.
-
----
-
-## 3. Roles de la app (Evaluador de Instagram)
-
-1. En el menú lateral de la app: **Configuración de la app → Roles de la app**.
-2. Buscá tu cuenta de Facebook/Instagram.
-3. Asignale el rol **Evaluador de Instagram**.
-4. Guardá.
-
-> Si el estado queda en **Pendiente**, el usuario invitado debe aceptar la invitación desde su cuenta de Instagram antes de generar tokens.
-
----
-
-## 4. Instagram — aceptar invitación de evaluador
-
-Desde la cuenta de Instagram que va a publicar historias:
-
-1. **Configuración / Ajustes**
-2. **Cuentas profesionales / Herramientas para profesionales** (según versión de la app)
-3. **Apps y sitios web → Aplicaciones y sitios**
-4. Buscá tu app (ej. `Autopub`) en **Invitaciones para evaluadores**
-5. Aceptá la invitación.
-
-Después de aceptar, en **Roles de la app** de Meta for Developers el estado debe dejar de decir *Pendiente*.
+- **Piezas**: cada oferta tiene una fila en `piezas_redes_sociales` por plataforma (`facebook`, `instagram`, `linkedin`, `facebook_historia`, `instagram_historia`) con `archivo_imagen` y `texto_copia`.
+- **Imágenes**: `generado/social/<plataforma>/<oferta_id>_<plataforma>.jpg` (Facebook 1200×630, Instagram 1080×1080, historias 1080×1920).
+- **URL pública para Instagram**: `APP_URL + generado/social/<plataforma>/<archivo>` (Meta descarga la imagen por HTTP; debe ser accesible sin login).
+- **Estado**: al publicar con éxito se actualiza `piezas_redes_sociales.estado = 'publicado'` y se registra en `log_ejecucion` (`meta_feed` o `meta_historia`, con el ID devuelto).
 
 ---
 
-## 5. Portafolio comercial (Meta Business Suite)
+## 2. Crear y configurar la app en Meta for Developers
 
-Si Meta pide un portfolio comercial (Business Manager):
+1. Entrar a https://developers.facebook.com/ → **Mis apps → Crear app**.
+2. Tipo de app: **Negocio** (Business). Nombre de ejemplo: `ES12` (en Autopub se usó una sola app para todo; no hace falta una app por red).
+3. **Casos de uso** a agregar:
+   - `Administrar mensajes y contenido en Instagram`
+   - `Administrar todos los aspectos de tu página`
+4. Anotar el **App ID** y el **App Secret** (Ajustes → Básico). El App Secret no se usa en esta implementación (no hay OAuth propio) y nunca debe subirse al repo.
+5. La app puede quedar **Sin publicar** (modo desarrollo): alcanza para publicar en Páginas y cuentas de Instagram propias con rol en la app. Para uso con terceros se requiere revisión de Meta.
 
-1. Entrá a https://business.facebook.com/
-2. **Configuración → Integraciones → Apps conectadas**
-3. Verificá que tu app aparezca conectada al negocio/portfolio.
-4. Si no aparece, conectala manualmente.
-5. Asigná la **cuenta de Instagram** y la **Página de Facebook** como activos comerciales del portfolio vinculados a la app.
+### 2.1 Permisos por caso de uso
+
+En **Casos de uso → Personalizar**:
+
+**Página de Facebook** (Administrar todos los aspectos de tu página):
+- `pages_show_list`
+- `pages_read_engagement`
+- `pages_manage_posts`
+- `business_management` ← necesario para listar páginas de un portafolio comercial (Business Manager)
+
+**Instagram** (Administrar mensajes y contenido en Instagram):
+- `instagram_basic`
+- `instagram_content_publish`
+- `instagram_manage_messages`
+- `instagram_manage_comments`
+
+Todos deben figurar como **Listo para la prueba**. Si falta `business_management`, `GET /{business-id}/owned_pages` devuelve vacío o error de permisos.
+
+### 2.2 Roles de la app
+
+1. **Configuración de la app → Roles de la app**: agregar la cuenta de Facebook que administra la Página y la cuenta de Instagram (rol **Evaluador de Instagram** / Administrador).
+2. Si el rol queda **Pendiente**, la cuenta de Instagram debe aceptar la invitación desde la app de Instagram: **Configuración → Herramientas para profesionales → Apps y sitios web → Invitaciones para evaluadores**.
 
 ---
 
-## 6. Generar los tokens de acceso
+## 3. Portafolio comercial, Página e Instagram
 
-En Meta for Developers, dentro de tu app:
+Caso real: el portafolio **Clientes T** administra la Página **Fundación Codeins** y la cuenta **fcodeins**.
 
-**Para Instagram:**
-1. **Casos de uso → API de Instagram → API setup with Unified login → Configurar tu app**
-2. Bloque **2. Generar tokens de acceso**
-3. Hacé clic en **Agregar cuenta** y seleccioná tu cuenta de Instagram Business (ej. `fcodeins`, ID `17841445726861569`).
-4. Hacé clic en **Generar token**.
-5. Copiá el token generado (no lo compartas).
-
-**Para Facebook (Página):**
-1. En el **Explorador de Graph API** de Meta for Developers:
+1. En https://business.facebook.com/ verificar que la app esté conectada (Configuración → Integraciones → Apps conectadas) y que Página e Instagram sean activos del portafolio.
+2. La cuenta de Instagram debe ser **Profesional (Business o Creator)** y estar **vinculada a la Página de Facebook**.
+3. En el **Explorador de Graph API** (con un token de usuario que tenga `business_management`):
    ```
-   GET /me/accounts
+   GET /me/businesses
+   → devuelve el portafolio (ej. Clientes T, id 1642148112901469)
+
+   GET /{business-id}/owned_pages?fields=id,name,access_token
+   → devuelve la Página con SU access_token (Page Access Token), ej.
+     Fundación Codeins, id 101356978670742
    ```
-2. Buscá tu Página de Facebook en la respuesta.
-3. Copiá el `access_token` de esa Página (Page Access Token).
-4. Copiá el `id` de la Página (`META_PAGE_ID`).
+   Alternativa sin portafolio: `GET /me/accounts?fields=id,name,access_token`.
+
+> El **Page Access Token** obtenido por `owned_pages`/`accounts` es el que se usa para publicar en la Página. El token de usuario normal no publica en feed/historias de Página igual de bien y puede caducar.
 
 ---
 
-## 7. Configuración en `.env` (servidor)
+## 4. Tokens e IDs
 
-En el archivo `.env` de tu servidor (fuera de `public_html`), agregá al final:
+| Variable `.env` | Qué es | Dónde se obtiene |
+|---|---|---|
+| `META_API_VERSION` | Versión de Graph API (por defecto `v20.0`) | Manual |
+| `META_PAGE_ID` | ID numérico de la Página de Facebook | `owned_pages` / `accounts` |
+| `META_PAGE_ACCESS_TOKEN` | Page Access Token de la Página | `owned_pages?fields=access_token` |
+| `META_IG_USER_ID` | ID de la cuenta de Instagram Business | Bloque Instagram del caso de uso o `GET /{page-id}?fields=instagram_business_account` |
+| `META_IG_ACCESS_TOKEN` | Token para Instagram Content Publishing | **Generar token** en el caso de uso de Instagram (cuenta `fcodeins`) |
+
+En Autopub los tokens están **separados**:
+- `META_IG_ACCESS_TOKEN` → Instagram (si está vacío, `config.php` usa `META_PAGE_ACCESS_TOKEN` como respaldo).
+- `META_PAGE_ACCESS_TOKEN` → Facebook (feed e historias).
+
+> Los tokens son credenciales sensibles: **nunca** se pegan en el chat, en el repo ni en documentación. Si se filtran, regenerarlos.
+> El Page Access Token puede caducar; si empieza a fallar, regenerarlo desde el Explorador de Graph API y actualizar el `.env`.
+
+### 4.1 Configuración en el servidor (`.env`)
+
+Agregar al `.env`:
 
 ```env
-# --- Meta Graph API (Historias de Facebook e Instagram) ---
+# --- Meta Graph API (Facebook / Instagram: feed e historias) ---
 META_API_VERSION=v20.0
-META_PAGE_ID=ID_DE_TU_PAGINA_DE_FACEBOOK
-META_PAGE_ACCESS_TOKEN=TOKEN_DE_LA_PAGINA_DE_FACEBOOK
-META_IG_USER_ID=17841445726861569   # ID de tu cuenta de Instagram Business
+META_PAGE_ID=ID_DE_LA_PAGINA
+META_PAGE_ACCESS_TOKEN=TOKEN_DE_LA_PAGINA
+META_IG_USER_ID=ID_DE_LA_CUENTA_IG
+META_IG_ACCESS_TOKEN=TOKEN_DE_IG
 ```
 
-- `META_IG_USER_ID`: se obtiene en el bloque "Generar tokens de acceso" de Instagram (ID numérico de la cuenta IG).
-- `META_PAGE_ACCESS_TOKEN`: token de la Página de Facebook (no el de usuario).
-- `META_PAGE_ID`: ID numérico de la Página de Facebook.
+**Ubicación recomendada del `.env`:** fuera de `public_html`, en `../autopub-config/.env` (o `../.env`). `config.php` busca en este orden:
+1. `__DIR__ . '/../autopub-config/.env'`
+2. `__DIR__ . '/../.env'`
+3. `__DIR__ . '/.env'`
 
-Guardá el `.env` y asegurate de que `config.php` lo esté leyendo (ya incluye las constantes `META_*`).
+Si el `.env` queda dentro de `public_html`, el deploy de Git de Hostinger puede borrarlo o pisarlo (fue la causa de errores tipo *"Falta META_PAGE_ID o META_PAGE_ACCESS_TOKEN"*). Ante cualquier falla rara de configuración, lo primero es verificar que el `.env` siga existiendo tras el redeploy.
+
+`config.php` ya define las constantes (`META_API_VERSION`, `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`). La plantilla está en `gitignore/config.example.php` y `gitignore/.env.example` (no se versionan).
 
 ---
 
-## 8. Probar publicación de historias
+## 5. Flujos de publicación (Graph API)
 
-Una vez desplegado el código en el servidor, probá desde el navegador:
+Todos los llamados van a `https://graph.facebook.com/{META_API_VERSION}/...`. Los errores de Meta vienen como `{"error": {"message": ..., "code": ..., "error_subcode": ...}}`.
 
-**Historia de Instagram:**
+### 5.1 Facebook — Publicación en el feed (foto + texto)
+
 ```
-https://autopub.empleosalta12.ar/publicar-historia.php?oferta_id=21&plataforma=instagram_historia
+POST /{META_PAGE_ID}/photos
+Content-Type: multipart/form-data
+  source       = archivo de imagen (CURLFile)
+  caption      = texto de la pieza
+  published    = true
+  access_token = META_PAGE_ACCESS_TOKEN
 ```
 
-**Historia de Facebook:**
-```
-https://autopub.empleosalta12.ar/publicar-historia.php?oferta_id=21&plataforma=facebook_historia
-```
-
-Respuesta esperada (éxito):
+Respuesta típica:
 ```json
-{
-  "success": true,
-  "http_code": 200,
-  "error": "",
-  "response": "{\"id\":\"18146316475713205\"}",
-  "id": "18146316475713205"
-}
+{ "id": "1515618897341242", "post_id": "101356978670742_1515618917341240" }
+```
+Se guarda `post_id` (se usa `post_id` si viene, si no `id`).
+
+### 5.2 Facebook — Historia (Stories) — **en 2 pasos**
+
+Meta **no** acepta subir la imagen directamente como historia en un solo POST (`POST /{page-id}/photo_stories` con `source` devuelve `OAuthException code 1 / "An unknown error has occurred"`). El flujo correcto es:
+
+**Paso 1 — subir la foto sin publicarla:**
+```
+POST /{META_PAGE_ID}/photos   (multipart)
+  source       = archivo de imagen
+  published    = false
+  access_token = META_PAGE_ACCESS_TOKEN
+→ responde { "id": "<photo_id>" }
 ```
 
-Si falla, el JSON devuelve `"success": false` con el mensaje de error.
+**Paso 2 — crear la historia con ese `photo_id`:**
+```
+POST /{META_PAGE_ID}/photo_stories
+  photo_id     = <photo_id>
+  access_token = META_PAGE_ACCESS_TOKEN
+→ responde { "success": true, "post_id": "..." }
+```
+
+### 5.3 Instagram — Feed (imagen + caption) y Historias (imagen)
+
+Instagram Content Publishing es siempre en **3 etapas**: crear contenedor → esperar que esté listo → publicar.
+
+**Paso 1 — crear el contenedor:**
+```
+POST /{META_IG_USER_ID}/media
+  image_url    = URL pública HTTPS de la imagen
+  media_type   = IMAGE        (feed)   |  STORIES (historia)
+  caption      = texto        (solo feed; en historias no se envía)
+  access_token = META_IG_ACCESS_TOKEN
+→ responde { "id": "<creation_id>" }
+```
+Requisitos de `image_url`: URL pública accesible sin login, HTTPS, imagen JPEG/PNG válida.
+- Feed: 1080×1080 (1:1) o 1080×1350 (4:5).
+- Historias: 1080×1920 (9:16), dejando libres las zonas de UI de Meta arriba y abajo.
+
+**Paso 2 — sondear estado del contenedor:**
+```
+GET /{creation_id}?fields=status_code&access_token=META_IG_ACCESS_TOKEN
+```
+Esperar hasta `status_code = FINISHED` (o `PUBLISHED`). Si `ERROR` o `EXPIRED`, abortar. En Autopub: hasta 10 intentos con `sleep(2)` (~20 s máx.).
+
+**Paso 3 — publicar:**
+```
+POST /{META_IG_USER_ID}/media_publish
+  creation_id  = <creation_id>
+  access_token = META_IG_ACCESS_TOKEN
+→ responde { "id": "<media_id>" }
+```
+Si `media_publish` devuelve error **9007** o subcódigo **2207027** (*"Media ID is not available"* — Meta todavía está procesando), reintentar hasta 3 veces con `sleep(3)`.
+
+Este mismo flujo sirve para feed (`media_type=IMAGE` + `caption`) y para historias (`media_type=STORIES`, sin caption).
 
 ---
 
-## 9. Archivos del proyecto modificados/creados
+## 6. Código en Autopub
 
-| Archivo | Acción |
+### 6.1 `clases/MetaClient.php`
+
+Cliente estático sin dependencias externas (solo cURL). Métodos públicos:
+
+| Método | Firma | Devuelve |
+|---|---|---|
+| `publicarFeedFacebook` | `(string $imagenPath, string $texto, string $pageId, string $accessToken): array` | `['success','http_code','error','response','id']` |
+| `publicarHistoriaFacebook` | `(string $imagenPath, string $pageId, string $accessToken): array` | idem (`id` = `post_id` o `photo_id`) |
+| `publicarFeedInstagram` | `(string $imagenUrl, string $texto, string $igUserId, string $accessToken): array` | idem (`id` = media id) |
+| `publicarHistoriaInstagram` | `(string $imagenUrl, string $igUserId, string $accessToken): array` | idem |
+
+Helpers privados: `postForm()` (POST `application/x-www-form-urlencoded`) y `getJson()` (GET), ambos con parámetros por referencia `&$httpCode, &$error`.
+
+> **Trampa de PHP 8 (`declare(strict_types=1)`):** las variables pasadas por referencia a `postForm()`/`getJson()` **deben inicializarse antes** (`$code = 0; $err = '';`). Si no, PHP lanza:
+> `MetaClient::postForm(): Argument #3 ($httpCode) must be of type int, null given`.
+> Esto pasó dos veces al reescribir el archivo; revisar todas las llamadas al tocar el cliente.
+
+### 6.2 Endpoints HTTP (opcionales, JSON)
+
+- `publicar-feed.php?oferta_id=<id>&plataforma=facebook|instagram`
+- `publicar-historia.php?oferta_id=<id>&plataforma=facebook_historia|instagram_historia`
+
+Buscan la última pieza de esa oferta/plataforma, verifican que exista la imagen, llaman a `MetaClient`, marcan `publicado`, registran en `log_ejecucion` y devuelven el JSON de `MetaClient` (con `http_code` igual al de Meta).
+
+### 6.3 Integración en la interfaz (`editar.php`)
+
+- Acción POST `publicar_meta_<red>` para `facebook`, `instagram`, `facebook_historia`, `instagram_historia` (detectada con regex `/^publicar_meta_(facebook|instagram|facebook_historia|instagram_historia)$/`).
+- Antes de publicar guarda los cambios del formulario (incluido el texto editado a mano) y recarga las piezas.
+- Validaciones: que exista la pieza, que no esté ya `publicado`, que tenga texto, que no contenga `[ENLACE_AL_BLOG]` sin `url_blog`, y que exista el archivo de imagen.
+- Si Meta responde OK: `piezas_redes_sociales.estado = 'publicado'`, log en `log_ejecucion` (`meta_feed` / `meta_historia`), modal de éxito con el ID.
+- Si falla: modal con el mensaje de Meta (`http_code` + `error`) y el JSON en **«Respuesta de Meta»**.
+- Los botones **«Publicar en …»** se muestran solo para las 4 plataformas Meta; **LinkedIn** conserva **«Publicar en Make»** y **«Marcar como publicada»**.
+- La UI deshabilita el botón si la pieza ya está publicada, sin texto, con enlace pendiente o sin imagen.
+
+---
+
+## 7. Cómo probar
+
+Con el código desplegado y una oferta con blog publicado, textos e imágenes generados:
+
+```powershell
+# Endpoints (publican de verdad)
+curl.exe -s --max-time 70 "https://TU-DOMINIO/publicar-historia.php?oferta_id=23&plataforma=instagram_historia"
+curl.exe -s --max-time 70 "https://TU-DOMINIO/publicar-historia.php?oferta_id=23&plataforma=facebook_historia"
+curl.exe -s --max-time 70 "https://TU-DOMINIO/publicar-feed.php?oferta_id=23&plataforma=facebook"
+curl.exe -s --max-time 70 "https://TU-DOMINIO/publicar-feed.php?oferta_id=23&plataforma=instagram"
+```
+
+Respuestas reales de éxito obtenidas:
+
+```json
+// Historia de Facebook
+{"success":true,"http_code":200,"error":"","response":"{\"success\":true,\"post_id\":\"1865325671338169\"}","id":"1865325671338169"}
+
+// Historia de Instagram
+{"success":true,"http_code":200,"error":"","response":"{\"id\":\"18117001586630561\"}","id":"18117001586630561"}
+
+// Feed de Facebook
+{"success":true,"http_code":200,"error":"","response":"{\"id\":\"1515622057340926\",\"post_id\":\"101356978670742_1515622084007590\"}","id":"101356978670742_1515622084007590"}
+
+// Feed de Instagram
+{"success":true,"http_code":200,"error":"","response":"{\"id\":\"18137534254886607\"}","id":"18137534254886607"}
+```
+
+**Checklist de prueba end-to-end (interfaz):**
+1. Publicar el artículo en el blog → inyecta la URL real en las copias (`BlogPublisher::inyectarUrlPiezas`); sin esto las piezas quedan bloqueadas por `[ENLACE_AL_BLOG]`.
+2. Generar las 4 piezas (Facebook, Instagram, Historia FB, Historia IG) → confirmar que las imágenes existen en `generado/social/<plataforma>/`.
+3. Pulsar **«Publicar en …»** en cada pestaña → revisar que el modal muestre el ID y que el estado pase a `publicado`.
+4. Confirmar visualmente en la Página de Facebook y en el perfil de Instagram.
+
+> Las pruebas publican contenido real e irreversible (más allá de borrarlo a mano en la red). Usar ofertas de prueba o avisar antes.
+
+---
+
+## 8. Errores encontrados y solución
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `Imagen no encontrada` (HTTP 404) | El deploy de Hostinger borró `generado/` (está en `.gitignore`); la BD sigue diciendo `generado` | Regenerar las piezas desde `editar.php` (botón «Generar otro texto con IA») o resguardar `generado/` |
+| `Falta META_PAGE_ID o META_PAGE_ACCESS_TOKEN` / `Falta META_IG_USER_ID...` | `.env` borrado o vaciado por el redeploy | Restaurar `.env` y, idealmente, moverlo a `../autopub-config/.env` |
+| `MetaClient::postForm(): Argument #3 ($httpCode) must be of type int, null given` | Variable por referencia sin inicializar en PHP 8 estricto | Inicializar `$code = 0; $err = '';` antes de llamar a `postForm()`/`getJson()` |
+| IG: `Media ID is not available` (code 9007, subcode 2207027) | `media_publish` antes de que Meta termine de procesar el contenedor | Sondear `status_code` hasta `FINISHED` y reintentar `media_publish` (hasta 3 veces con pausa) |
+| FB: `OAuthException code 1` / `"An unknown error has occurred"` al publicar historia | Se intentó subir la imagen directo a `photo_stories` | Flujo en 2 pasos: `POST /{page-id}/photos` con `published=false` y luego `POST /{page-id}/photo_stories` con `photo_id` |
+| `owned_pages` vacío o sin páginas del portafolio | Falta permiso `business_management` en el token | Agregar el permiso al caso de uso de Página y regenerar token con ese permiso |
+| Rol de Instagram en **Pendiente** | La cuenta de Instagram no aceptó la invitación | Aceptarla en la app de Instagram → Apps y sitios web → Invitaciones para evaluadores |
+| Error de permisos al publicar en IG | Cuenta no profesional, no vinculada a la Página, o falta `instagram_content_publish` | Verificar cuenta Business/Creator vinculada y permisos del caso de uso |
+| Instagram rechaza la imagen | `image_url` no pública/HTTPS, formato incorrecto o aspecto inválido | Verificar que `APP_URL/generado/social/...` abra sin login; usar 1080×1920 historias y 1080×1080 feed |
+| Token de Página caducado | Los Page Access Token pueden expirar | Regenerar token desde el Explorador y actualizar `.env` |
+
+---
+
+## 9. Lecciones aprendidas / recomendaciones
+
+1. **`.env` fuera de `public_html`**: en Hostinger el deploy de Git puede borrar archivos no versionados dentro del docroot. `config.php` ya prioriza `../autopub-config/.env`; también conviene mover/versionar lo mínimo y revisar tras cada deploy que el `.env` siga ahí.
+2. **`generado/` también se pierde en cada redeploy**: las imágenes no están en Git. Opciones: (a) regenerarlas tras desplegar, (b) guardar las imágenes en una carpeta persistente fuera del deploy (y servirla por symlink/config), o (c) excluir `generado/` del proceso de deploy. Mientras tanto, después de cada redeploy hay que regenerar las piezas que se quieran publicar.
+3. **Una sola app de Meta** alcanza para feed e historias de Facebook e Instagram; no hace falta una app por caso.
+4. **Tokens separados** (Page vs IG) facilitan el diagnóstico; `META_IG_ACCESS_TOKEN` con fallback a `META_PAGE_ACCESS_TOKEN` mantiene compatibilidad.
+5. **Las historias de Facebook son en 2 pasos**; las de Instagram son contenedor + polling + publish. No intentar atajos de un solo POST.
+6. **Polling y reintentos en Instagram** son obligatorios en la práctica: el contenedor tarda en estar `FINISHED` y `media_publish` puede devolver 9007.
+7. **Verificar `php -l` y las variables by-ref** cada vez que se edite `MetaClient.php`; un rewrite puede reintroducir bugs ya corregidos.
+8. **No duplicar publicación**: la UI bloquea piezas en estado `publicado`; si se agregan endpoints para producción, conviene validar también el estado en el endpoint (hoy `publicar-feed.php`/`publicar-historia.php` no lo verifican).
+9. **El texto se puede editar a mano** antes de publicar: `editar.php` guarda las ediciones del formulario antes de ejecutar la acción `publicar_meta_*`, y la pieza publicada usa ese texto.
+10. **Instagram descarga la imagen por URL**: si el dominio tiene protección, hotlink o `generado/` bloqueado en `.htaccess`, la publicación falla. Debe ser accesible públicamente por HTTP.
+
+---
+
+## 10. Checklist para replicar en un sistema nuevo
+
+- [ ] Crear app en Meta for Developers (tipo Negocio) con los 2 casos de uso.
+- [ ] Agregar permisos de Página (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`) y de Instagram (`instagram_basic`, `instagram_content_publish`, etc.).
+- [ ] Vincular Página e Instagram Business al portafolio comercial y asignar roles/evaluador.
+- [ ] Aceptar la invitación de evaluador desde Instagram.
+- [ ] Obtener `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN` (`owned_pages`/`accounts` con `business_management`).
+- [ ] Obtener `META_IG_USER_ID` y generar `META_IG_ACCESS_TOKEN` en el caso de uso de Instagram.
+- [ ] Guardar todo en `.env` **fuera de `public_html`** y cargar las constantes en tu configuración.
+- [ ] Servir las imágenes desde una URL pública HTTPS (aspecto y pesos correctos).
+- [ ] Implementar los 4 flujos (feed FB, historia FB en 2 pasos, feed IG, historia IG con polling + reintento 9007) y devolver `success/http_code/error/response/id`.
+- [ ] Guardar el ID publicado y marcar la pieza como publicada; registrar log.
+- [ ] Probar con una oferta de prueba el flujo completo: blog publicado → generar piezas → publicar los 4 canales → verificar en las redes.
+
+---
+
+## 11. Archivos del proyecto
+
+| Archivo | Rol |
 |---|---|
-| `clases/MetaClient.php` | Nuevo. Cliente Graph API para historias FB e IG. |
-| `publicar-historia.php` | Nuevo. Endpoint de publicación directa. |
-| `config.php` | Modificado. Agregadas constantes `META_*`. |
-| `gitignore/config.example.php` | Modificado. Plantilla con variables `META_*`. |
-| `md/META-GRAPH-API.md` | Nuevo. Esta documentación. |
-
----
-
-## Notas importantes
-
-- Los tokens de acceso son **sensibles**. Nunca los subas a GitHub ni los compartas por chat.
-- El `META_PAGE_ACCESS_TOKEN` de Facebook puede caducar; si deja de funcionar, regeneralo desde el Explorador de Graph API.
-- La app está en modo pruebas: solo cuentas con rol en la app (Administrador/Evaluador) pueden publicar.
-- Para historias de Instagram, la cuenta debe ser **Profesional (Business o Creator)** y estar **vinculada a una Página de Facebook**.
+| `clases/MetaClient.php` | Cliente Graph API: feed e historias de Facebook e Instagram |
+| `publicar-feed.php` | Endpoint JSON para publicar feed (FB/IG) |
+| `publicar-historia.php` | Endpoint JSON para publicar historias (FB/IG) |
+| `editar.php` | Acción `publicar_meta_<red>` y botones «Publicar en …» |
+| `config.php` | Constantes `META_*` y carga de `.env` (prioriza fuera de `public_html`) |
+| `gitignore/config.example.php` | Plantilla de configuración con `META_*` |
+| `gitignore/.env.example` | Plantilla de variables de entorno (no versionada) |
+| `md/META-GRAPH-API.md` | Esta documentación |

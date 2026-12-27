@@ -12,7 +12,8 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 - **Copias para redes**: Resumen + localidad + enlace al blog, **SIN** datos de postulación ni contacto (para llevar tráfico al blog monetizado).
 - **Imágenes generadas con PHP GD**: Portada del blog + piezas para Facebook (1200×630), Instagram (1080×1080) y LinkedIn (1200×628).
 - **Publicación en Blogger por correo**: Usa la función nativa "Publicar por correo electrónico" (SMTP, sin OAuth).
-- **Entrega a automatizaciones**: Paquete ZIP descargable (imágenes + CSV) + webhook para Make/n8n.
+- **Publicación directa en Meta (sin Make/n8n)**: Facebook e Instagram, tanto **feed** como **historias (Stories)**, vía Meta Graph API desde `editar.php` o por endpoints JSON (`publicar-feed.php`, `publicar-historia.php`). Ver [`META-GRAPH-API.md`](META-GRAPH-API.md).
+- **Entrega a automatizaciones**: Paquete ZIP descargable (imágenes + CSV) + webhook para Make/n8n (LinkedIn sigue usando Make).
 - **Cron Jobs**: Limpieza de temporales, reintentos de publicación fallida y mantenimiento de logs.
 - **Administración**: subpáginas para editar los **prompts de IA** por canal (Blog, Facebook, Instagram, LinkedIn) con placeholders y para administrar las **API Keys** de IA (texto e imágenes).
 - **Estado por oferta en el listado**: indica si el artículo está publicado en el blog y en qué redes (FB, IG, LI) ya se publicó, con filtro y orden.
@@ -30,6 +31,8 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 ├── vista-previa.php         # (Legacy) vista previa; la UI usa editar.php
 ├── publicar.php             # (Legacy) publicar en Blogger; la UI usa editar.php
 ├── descargar.php            # Descargar paquete ZIP por oferta (imágenes + CSV)
+├── publicar-feed.php        # Publicación directa en feed de Facebook/Instagram (Meta Graph API)
+├── publicar-historia.php    # Publicación directa de historias de Facebook/Instagram
 ├── webhook-make.php         # Endpoint opcional para Make / n8n / otros
 ├── cron.php                 # Tareas programadas (llamar desde Hostinger Cron Jobs)
 ├── config.php               # Carga de .env, constantes, conexión PDO (crear desde config.example.php)
@@ -38,6 +41,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 │   ├── OpenRouterClient.php # IA: visión (extraer) + texto (artículo blog y copia por red)
 │   ├── ImageComposer.php    # PHP GD: portada y piezas sociales individuales
 │   ├── BlogPublisher.php    # Feed de Blogger: obtener URL e inyectarla en copias
+│   ├── MetaClient.php       # Meta Graph API: feed e historias de Facebook e Instagram
 │   └── Mailer.php           # SMTP directo para Blogger por correo
 ├── assets/
 │   ├── css/, js/, img/
@@ -64,7 +68,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
    - Blog: imagen de portada arriba de Título SEO; luego resumen SEO, etiquetas y el bloque de código HTML y vista previa HTML en dos columnas.
    - Redes: descripción/copy (con enlace al blog, sin contacto ni postulación) e imagen de la plataforma.
 4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
-5. **Publicar en redes** → botones "Publicar en Facebook / Instagram / Linkedin" marcan la pieza como publicada; incluye "Copiar texto" y "Descargar imagen" para publicar manualmente. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
+5. **Publicar en redes** → botones **"Publicar en Facebook / Instagram / Historia de Facebook / Historia de Instagram"** publican directo por Meta Graph API y marcan la pieza como publicada; **LinkedIn** sigue con Make. Incluye "Copiar texto" y "Descargar imagen" para publicar manualmente. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
 6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), columna **Estado** con chips Blog / FB / IG / LI (verde = publicado, ámbar = blog listo como borrador, gris = sin publicar) + filtro por estado (todos, blog publicado, alguna red, completo, sin publicar) y orden ascendente/descendente por columna. Selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
 7. **Administración** → grupo en el menú lateral con dos subpáginas:
    - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram) con placeholders (`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{url_blog}}`, etc.) y botón para restaurar el predeterminado. El bloque de datos y el JSON de respuesta se agregan automáticamente.
@@ -177,6 +181,13 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 | `BLOG_FEED_URL` | Feed Atom del blog | `https://cta2022.blogspot.com/feeds/posts/default` |
 | `WEBHOOK_URL` | URL webhook Make/n8n (también configurable en Administración → Webhook) | `https://hooks.make.com/...` |
 | `WEBHOOK_SECRET` | Secreto HMAC (también configurable en Administración → Webhook) | `secreto123` |
+| `META_API_VERSION` | Versión de Meta Graph API | `v20.0` |
+| `META_PAGE_ID` | ID de la Página de Facebook | `101356978670742` |
+| `META_PAGE_ACCESS_TOKEN` | Page Access Token (feed e historias de Facebook) | `EAA...` |
+| `META_IG_USER_ID` | ID de la cuenta de Instagram Business | `17841445726861569` |
+| `META_IG_ACCESS_TOKEN` | Token de Instagram Content Publishing (fallback: `META_PAGE_ACCESS_TOKEN`) | `EAA...` |
+
+> Guía completa de Meta Graph API (app, permisos, tokens, flujos y errores): [`META-GRAPH-API.md`](META-GRAPH-API.md).
 
 ---
 
