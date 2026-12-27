@@ -122,6 +122,38 @@ function editar_asegurar_plataformas_historia(PDO $pdo): bool
     return $disponible;
 }
 
+/**
+ * Asegura que la columna url_publicada exista en piezas_redes_sociales
+ * para guardar la URL de la publicación realizada (Meta o Make).
+ */
+function editar_asegurar_url_publicada(PDO $pdo): bool
+{
+    static $disponible = null;
+    if ($disponible !== null) {
+        return $disponible;
+    }
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT COLUMN_NAME
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'piezas_redes_sociales'
+              AND COLUMN_NAME = 'url_publicada'
+        ");
+        $stmt->execute();
+        if (!$stmt->fetchColumn()) {
+            $pdo->exec("ALTER TABLE piezas_redes_sociales ADD COLUMN url_publicada VARCHAR(500) NULL DEFAULT NULL AFTER estado");
+        }
+        $disponible = true;
+    } catch (Throwable $e) {
+        logEvent('migracion_error', 'No se pudo agregar columna url_publicada a piezas_redes_sociales: ' . $e->getMessage());
+        $disponible = false;
+    }
+
+    return $disponible;
+}
+
 $ordenRedes = ['facebook', 'facebook_historia', 'instagram', 'instagram_historia', 'linkedin'];
 $redesFeed = ['facebook', 'instagram', 'linkedin'];
 $labelsRed = [
@@ -147,6 +179,7 @@ $piezas = [];
 try {
     $pdo = db();
     editar_asegurar_plataformas_historia($pdo);
+    editar_asegurar_url_publicada($pdo);
     $oferta = editar_cargar_oferta($pdo, $ofertaId);
     if (!$oferta) {
         header('Location: index.php?msg=oferta_no_encontrada');
@@ -606,6 +639,16 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                                     $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'publicado' WHERE id = ?")
                                         ->execute([$pieza['id']]);
                                     $idPublicacion = (string)($res['id'] ?? '');
+                                    $urlMeta = '';
+                                    if ($idPublicacion !== '') {
+                                        if (in_array($plataforma, ['facebook', 'facebook_historia'], true)) {
+                                            $urlMeta = 'https://www.facebook.com/' . (string)META_PAGE_ID . '/posts/' . $idPublicacion;
+                                        }
+                                    }
+                                    if ($urlMeta !== '') {
+                                        $pdo->prepare("UPDATE piezas_redes_sociales SET url_publicada = ? WHERE id = ?")
+                                            ->execute([$urlMeta, $pieza['id']]);
+                                    }
                                     $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
                                         ->execute([$esHistoria ? 'meta_historia' : 'meta_feed', "Oferta #$ofertaId: pieza de $plataforma publicada directo por Meta Graph API" . ($idPublicacion !== '' ? " (ID $idPublicacion)" : '')]);
 
@@ -675,6 +718,10 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                             if ($respuestaOk && $publicacionConfirmada) {
                                 $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'publicado' WHERE id = ?")
                                     ->execute([$pieza['id']]);
+                                if ($urlPublicacion !== '') {
+                                    $pdo->prepare("UPDATE piezas_redes_sociales SET url_publicada = ? WHERE id = ?")
+                                        ->execute([$urlPublicacion, $pieza['id']]);
+                                }
                                 $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")
                                     ->execute(['webhook_make_pieza', "Oferta #$ofertaId: pieza de $plataforma PUBLICADA vía Make (HTTP " . ($respuesta['http_code'] ?? '') . ", ID " . $idPublicacion . ($urlPublicacion !== '' ? ", URL " . $urlPublicacion : '') . ")"]);
 
@@ -854,8 +901,21 @@ if ($oferta && $pdo) {
 }
 
 $accionesHeader = '';
-if ($oferta && !empty($oferta['url_blog'])) {
-    $accionesHeader = '<a href="' . h($oferta['url_blog']) . '" target="_blank" rel="noopener" class="btn btn-primary">Ver en el blog ↗</a>';
+if ($oferta) {
+    $btnsHeader = [];
+    if (!empty($oferta['url_blog'])) {
+        $btnsHeader[] = '<a href="' . h($oferta['url_blog']) . '" target="_blank" rel="noopener" class="btn btn-primary">Blog ↗</a>';
+    }
+    foreach (['facebook', 'instagram', 'linkedin'] as $redH) {
+        $piezaH = $piezas[$redH] ?? null;
+        $urlH = !empty($piezaH['url_publicada']) ? (string)$piezaH['url_publicada'] : '';
+        if ($urlH !== '') {
+            $btnsHeader[] = '<a href="' . h($urlH) . '" target="_blank" rel="noopener" class="btn btn-primary">' . ucfirst($redH) . ' ↗</a>';
+        }
+    }
+    if ($btnsHeader) {
+        $accionesHeader = implode(' ', $btnsHeader);
+    }
 }
 ui_start(
     'Autopub · Gestionar oferta #' . $ofertaId,
@@ -914,7 +974,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
             <!-- ================= DATOS DE LA OFERTA (incluye imagen original) ================= -->
             <div class="tab-panel active" id="panel-datos">
                 <div class="panel-head">
-                    <h2 class="panel-title">Datos de la oferta</h2>
+                    <h2 class="panel-title">Datos crudos de la oferta</h2>
                     <span class="panel-meta">Revisión humana</span>
                 </div>
 
@@ -1010,7 +1070,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 <div class="form-actions">
                     <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar datos</button>
                 </div>
-                <p class="hint">Al generar un texto con IA o publicar se guardan automáticamente estos datos.</p>
                     </div>
                 </div>
             </div>
@@ -1021,7 +1080,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     <h2 class="panel-title">Artículo para el blog</h2>
                     <span class="panel-meta">Blogger · SEO</span>
                 </div>
-                <p class="panel-lead">Generá el artículo SEO a partir de los datos de la oferta. La opción «Generar blog + 3 redes (1 IA)» crea todo junto con una sola llamada; «Generar texto con IA» solo reescribe el artículo. Al publicar se envía a Blogger por correo y se obtiene la URL pública.</p>
 
                     <div class="toolbar">
                         <?php if (!$publicacion && !$blogBloqueado): ?>
@@ -1035,14 +1093,14 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                         <button type="submit" name="accion" value="guardar_datos" class="btn btn-primary">Guardar cambios</button>
 
                         <button type="submit" name="accion" value="publicar_blog" class="btn btn-primary"
-                            <?php if (!$publicacion || $blogBloqueado): ?>disabled title="<?= !$publicacion ? 'Primero generá el texto con IA' : 'Ya fue enviado o publicado en Blogger' ?>"<?php else: ?>onclick="return confirm('¿Confirmás publicar este artículo en Blogger? Se enviará por correo electrónico.')"<?php endif; ?>>Publicar en blog</button>
+                            <?php if (!$publicacion || $blogBloqueado): ?>disabled title="<?= !$publicacion ? 'Primero generá el texto con IA' : 'Ya fue enviado o publicado en Blogger' ?>"<?php else: ?>onclick="return confirm('¿Confirmás publicar este artículo en Blogger? Se enviará por correo electrónico.')"<?php endif; ?>>Publicar</button>
 
                         <?php if ($blogEnviado && empty($oferta['url_blog'])): ?>
                             <button type="submit" name="accion" value="reintentar_url" class="btn btn-warn">Reintentar obtener URL</button>
                         <?php endif; ?>
 
                         <?php if (!empty($oferta['url_blog'])): ?>
-                            <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-success">Ver artículo en el blog ↗</a>
+                            <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-success">Ver ↗</a>
                         <?php endif; ?>
                     </div>
 
@@ -1097,7 +1155,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                             </div>
                             <div class="field">
                                 <span class="label">Vista previa HTML</span>
-                                <div class="prose editor-preview"><?= $publicacion['contenido_html'] ?? '' ?></div>
+                                <div class="prose editor-preview" id="preview_html"><?= $publicacion['contenido_html'] ?? '' ?></div>
                             </div>
                         </div>
                     <?php else: ?>
@@ -1128,8 +1186,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                     </div>
                     <?php if ($esHistoria): ?>
                         <p class="panel-lead">Generá el texto y la imagen vertical (1080×1920) para esta historia. Se guarda como pieza independiente y se publica directo en <?= h($labelRed) ?> vía Meta Graph API.</p>
-                    <?php else: ?>
-                        <p class="panel-lead">Generá la descripción o copy para <?= h($labelRed) ?> a partir de los datos de la oferta. Incluye enlace al blog y no muestra datos de contacto ni cómo postularse.</p>
                     <?php endif; ?>
 
                         <div class="toolbar">
@@ -1137,13 +1193,21 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 
                             <button type="submit" name="accion" value="guardar_datos" class="btn">Guardar cambios</button>
 
+                            <?php
+                            $urlPublicada = (string)($pieza['url_publicada'] ?? '');
+                            $urlVer = $urlPublicada !== '' ? $urlPublicada : '';
+                            ?>
+
                             <?php if ($esMeta): ?>
                             <button type="submit" name="accion" value="publicar_meta_<?= h($red) ?>" class="btn btn-warn"
                                 <?php if ($piezaPublicada): ?>disabled title="Esta pieza ya está marcada como publicada"
                                 <?php elseif (trim($textoCopia) === ''): ?>disabled title="Primero generá el texto con IA"
                                 <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
                                 <?php elseif (!$imagenRedExiste): ?>disabled title="Falta la imagen de esta pieza"
-                                <?php else: ?>onclick="return confirm('¿Publicar ahora la pieza de <?= h($labelRed) ?> directamente en Meta? Se publicarán el texto y la imagen reales. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaPublicada ? 'Publicada ✓' : 'Publicar en ' . h($labelRed) ?></button>
+                                <?php else: ?>onclick="return confirm('¿Publicar ahora la pieza de <?= h($labelRed) ?> directamente en Meta? Se publicarán el texto y la imagen reales. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaPublicada ? 'Publicada ✓' : 'Publicar' ?></button>
+                                <?php if ($urlVer !== ''): ?>
+                                    <a href="<?= h($urlVer) ?>" target="_blank" rel="noopener" class="btn btn-sm">Ver ↗</a>
+                                <?php endif; ?>
                             <?php else: ?>
                             <button type="submit" name="accion" value="enviar_make_<?= h($red) ?>" class="btn btn-warn"
                                 <?php if ($piezaPublicada): ?>disabled title="Esta pieza ya está marcada como publicada"
@@ -1151,17 +1215,11 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                 <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
                                 <?php elseif (!$imagenRedExiste): ?>disabled title="Falta la imagen de esta pieza"
                                 <?php elseif ($piezaEnviada): ?>onclick="return confirm('Esta pieza ya fue enviada a Make. Reenviar puede duplicar la publicación si Make ya la publicó. ¿Reenviar de todos modos?')"
-                                <?php else: ?>onclick="return confirm('¿Publicar la pieza de <?= h($labelRed) ?> vía Make? Se enviará el texto y la imagen pública a la automatización. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaEnviada ? 'Reenviar a Make' : 'Publicar en Make' ?></button>
+                                <?php else: ?>onclick="return confirm('¿Publicar la pieza de <?= h($labelRed) ?> vía Make? Se enviará el texto y la imagen pública a la automatización. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaEnviada ? 'Reenviar' : 'Publicar' ?></button>
 
-                            <button type="submit" name="accion" value="publicar_<?= h($red) ?>" class="btn"
-                                <?php if ($piezaPublicada): ?>disabled title="Esta pieza ya está marcada como publicada"
-                                <?php elseif (!$piezaEnviada): ?>disabled title="Primero usá «Publicar en Make»; cuando Make confirme, marcá acá"
-                                <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
-                                <?php else: ?>onclick="return confirm('¿Confirmás que Make ya publicó la pieza en <?= h($labelRed) ?>? Esto solo cambia el estado en el sistema, no publica en la red.')"<?php endif; ?>><?= $piezaPublicada ? 'Publicada ✓' : 'Marcar como publicada' ?></button>
-                            <?php endif; ?>
-
-                            <?php if (trim($textoCopia) !== ''): ?>
-                                <button type="button" class="btn btn-sm" data-copy-target="copia_<?= h($red) ?>">Copiar texto</button>
+                                <?php if ($urlVer !== ''): ?>
+                                    <a href="<?= h($urlVer) ?>" target="_blank" rel="noopener" class="btn btn-sm">Ver ↗</a>
+                                <?php endif; ?>
                             <?php endif; ?>
 
                             <?php if ($imagenRedExiste): ?>
@@ -1197,31 +1255,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 
 <script>
 (function () {
-    document.querySelectorAll('[data-copy-target]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var ta = document.getElementById(btn.getAttribute('data-copy-target'));
-            if (!ta) return;
-            var texto = ta.value || ta.textContent || '';
-            var original = btn.textContent;
-            function ok() {
-                btn.textContent = 'Copiado ✓';
-                setTimeout(function () { btn.textContent = original; }, 1600);
-            }
-            function fallback() {
-                ta.focus();
-                ta.select();
-                try { document.execCommand('copy'); ok(); } catch (e) {}
-            }
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(texto).then(ok).catch(fallback);
-            } else {
-                fallback();
-            }
-        });
-    });
-})();
-
-(function () {
     var tabs = document.querySelectorAll('.tab-btn');
     var panels = document.querySelectorAll('.tab-panel');
     if (!tabs.length || !panels.length) return;
@@ -1255,6 +1288,18 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
         closeBtn.addEventListener('click', function () {
             modal.setAttribute('aria-hidden', 'true');
         });
+    }
+
+    // Sincronización en vivo del editor HTML con la vista previa
+    var editorHtml = document.getElementById('contenido_html');
+    var previewHtml = document.getElementById('preview_html');
+    if (editorHtml && previewHtml) {
+        function syncPreview() {
+            previewHtml.innerHTML = editorHtml.value || '';
+        }
+        editorHtml.addEventListener('input', syncPreview);
+        editorHtml.addEventListener('keyup', syncPreview);
+        syncPreview();
     }
 })();
 </script>

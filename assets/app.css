@@ -1342,10 +1342,10 @@ textarea::placeholder { color: var(--dim); }
   align-items: start;
 }
 .editor-grid .field { margin-bottom: 0; }
-.editor-grid .code-area { min-height: 320px; }
+.editor-grid .code-area { min-height: 420px; }
 .editor-preview {
-  min-height: 320px;
-  max-height: 520px;
+  min-height: 420px;
+  max-height: none;
   overflow: auto;
   padding: 16px;
   border: 1px solid var(--line);

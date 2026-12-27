@@ -24,7 +24,6 @@ function ui_badge(string $estado, ?string $texto = null): string
  */
 function ui_start(string $title, string $active, string $eyebrow, string $heading, string $sub = '', string $actions = '', string $titleClass = ''): void
 {
-    $blogUrl = defined('BLOG_URL') ? BLOG_URL : 'https://cta2022.blogspot.com/';
     $nav = [
         'index' => ['href' => 'index.php', 'idx' => '01', 'label' => 'Panel'],
         'subir' => ['href' => 'subir.php', 'idx' => '02', 'label' => 'Nueva oferta'],
@@ -67,9 +66,6 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
                     <span class="idx"><?= h($item['idx']) ?></span><?= h($item['label']) ?>
                 </a>
             <?php endforeach; ?>
-            <a class="rail-link" href="<?= h($blogUrl) ?>" target="_blank" rel="noopener">
-                <span class="idx">03</span>Ver blog<span class="ext" aria-hidden="true">↗</span>
-            </a>
         </nav>
 
         <nav class="rail-nav" aria-label="Administración">
