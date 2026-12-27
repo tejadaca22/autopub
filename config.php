@@ -97,6 +97,12 @@ define('BLOGGER_EMAIL_SECRETO', $_ENV['BLOGGER_EMAIL_SECRETO'] ?? '');
 define('WEBHOOK_URL', $_ENV['WEBHOOK_URL'] ?? '');
 define('WEBHOOK_SECRET', $_ENV['WEBHOOK_SECRET'] ?? '');
 
+// --- Meta Graph API (historias de Facebook e Instagram) ---
+define('META_API_VERSION', $_ENV['META_API_VERSION'] ?? 'v20.0');
+define('META_PAGE_ID', $_ENV['META_PAGE_ID'] ?? '');
+define('META_PAGE_ACCESS_TOKEN', $_ENV['META_PAGE_ACCESS_TOKEN'] ?? '');
+define('META_IG_USER_ID', $_ENV['META_IG_USER_ID'] ?? '');
+
 // --- Conexión PDO a MySQL ---
 function db(): PDO
 {
