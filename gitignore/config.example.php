@@ -90,6 +90,8 @@ define('META_API_VERSION', $_ENV['META_API_VERSION'] ?? 'v20.0');
 define('META_PAGE_ID', $_ENV['META_PAGE_ID'] ?? '');
 define('META_PAGE_ACCESS_TOKEN', $_ENV['META_PAGE_ACCESS_TOKEN'] ?? '');
 define('META_IG_USER_ID', $_ENV['META_IG_USER_ID'] ?? '');
+// Token específico de Instagram (Content Publishing). Si está vacío, usa META_PAGE_ACCESS_TOKEN.
+define('META_IG_ACCESS_TOKEN', ($_ENV['META_IG_ACCESS_TOKEN'] ?? '') !== '' ? $_ENV['META_IG_ACCESS_TOKEN'] : ($_ENV['META_PAGE_ACCESS_TOKEN'] ?? ''));
 // --- Conexión PDO a MySQL ---
 function db(): PDO
 {

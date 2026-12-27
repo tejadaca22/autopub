@@ -38,7 +38,7 @@ try {
         $res = MetaClient::publicarHistoriaFacebook($imagenPath, (string)META_PAGE_ID, (string)META_PAGE_ACCESS_TOKEN);
     } else {
         $imagenUrl = rtrim(APP_URL, '/') . '/generado/social/' . $plataforma . '/' . basename((string)$pieza['archivo_imagen']);
-        $res = MetaClient::publicarHistoriaInstagram($imagenUrl, (string)META_IG_USER_ID, (string)META_PAGE_ACCESS_TOKEN);
+        $res = MetaClient::publicarHistoriaInstagram($imagenUrl, (string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
     }
 
     if ($res['success']) {
