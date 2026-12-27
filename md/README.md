@@ -70,10 +70,11 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
 5. **Publicar en redes** → botón **"Publicar"** en cada pestaña: Facebook e Instagram (feed e historias) publican directo por Meta Graph API y marcan la pieza como publicada; **LinkedIn** sigue con Make. Cuando hay URL pública guardada (`url_publicada`), aparece **"Ver ↗"** para abrir la publicación y en la cabecera se muestran los accesos **Blog / FB / IG / LI**. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
 6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), columna **Estado** con chips Blog / FB / IG / LI (verde = publicado, ámbar = blog listo como borrador, gris = sin publicar) + filtro por estado (todos, blog publicado, alguna red, completo, sin publicar) y orden ascendente/descendente por columna. Selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
-7. **Administración** → grupo en el menú lateral con dos subpáginas:
-   - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram) con placeholders (`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{url_blog}}`, etc.) y botón para restaurar el predeterminado. El bloque de datos y el JSON de respuesta se agregan automáticamente.
-   - `admin-api.php`: cambia/guarda la API Key de texto (OpenRouter) y la de imágenes (reservada para futuro; hoy las imágenes usan PHP GD). Muestra las claves enmascaradas y permite probar la de texto contra OpenRouter.
-   - `admin-meta.php`: guarda/actualiza los IDs y tokens de Meta (`META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`) en la tabla `configuracion` con prioridad sobre el `.env`, y tiene botón **Probar conexión** para verificar si los tokens están vigentes. Si un token caduca (`Session has expired`), se pega acá el token nuevo sin tocar el servidor.
+7. **Administración** → grupo en el menú lateral con cuatro subpáginas (documentación completa en [`ADMIN-PANEL.md`](ADMIN-PANEL.md)):
+   - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram) en pestañas, con editor en 2 columnas (instrucciones + **Prompt final** sincronizado en vivo), placeholders en una sola fila con scroll horizontal y botón para restaurar el predeterminado.
+   - `admin-api.php`: pestañas **Texto** e **Imágenes**, claves enmascaradas en 2 columnas, estado (**Correcto / Con error / Sin configurar**), modelo actual (`OPENROUTER_MODEL_TEXT` / **PHP GD**) y botón **Probar conexión** en Texto.
+   - `admin-meta.php`: pestañas **Facebook**, **Instagram** e **Instructivo**; guarda/actualiza los IDs y tokens de Meta (`META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`) en la tabla `configuracion` con prioridad sobre el `.env`. Muestra estado (**Correcto / Con error / Sin configurar**), **Conexión: Meta Graph API**, botón **Probar conexión** y una pestaña con el instructivo para obtener los tokens con Usuario del sistema.
+   - `admin-webhook.php`: configura la URL y el secreto HMAC de Make/n8n en 2 columnas, con placeholders de guía y validación de URL.
 
 ---
 
@@ -428,34 +429,53 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ---
 
-## Administración de IA (prompts, APIs y webhook)
+## Administración de IA y credenciales
+
+> Documentación completa de las 4 pantallas (pestañas, campos, estados y comportamiento): [`ADMIN-PANEL.md`](ADMIN-PANEL.md).
 
 ### Menú lateral
-Grupo **Administración** con tres subpáginas:
+Grupo **Administración** con cuatro subpáginas:
 - **Prompts de IA** (`admin-prompts.php`)
 - **APIs de IA** (`admin-api.php`)
 - **Webhook** (`admin-webhook.php`)
+- **Meta** (`admin-meta.php`)
+
+Todas usan el sistema visual Autopub (pestañas y paneles `.tabs-wrap` / `.tab-panels`), encabezado limpio sin subtítulo ni botones de acceso rápido, y campos en 2 columnas.
+
+### Meta Graph API (`admin-meta.php`)
+- Pestañas **Facebook**, **Instagram** e **Instructivo**.
+- Facebook: **ID Fanpage actual/nuevo** y **Token Fanpage actual/nuevo**.
+- Instagram: **ID Instagram actual/nuevo** y **Token Instagram actual/nuevo (Content Publishing)**.
+- Debajo del token actual: etiqueta **Correcto** (verde) / **Con error** (rojo) / **Sin configurar** (amarillo) y **Conexión: Meta Graph API**.
+- Botones **Guardar credenciales** y **Probar conexión**; en la pestaña Instructivo se ocultan.
+- La pestaña **Instructivo** resume cómo crear la app, configurar permisos, asignar activos al Usuario del sistema, generar el token permanente, obtener los IDs y cargar todo en Autopub.
 
 ### Webhook (Make / n8n)
 - Página `admin-webhook.php` para configurar desde el front-end la **URL del webhook** y el **secreto HMAC** sin editar el `.env` en Hostinger.
+- Campos en 2 columnas: **URL actual/nueva** y **Secreto HMAC actual/nuevo**.
+- Placeholders de guía para la URL de Make/n8n y para el secreto HMAC.
 - Se guardan en la tabla `configuracion` con claves `webhook_url` y `webhook_secret`.
-- `ajustes_webhook_url()` / `ajustes_webhook_secret()` usan primero el valor de la BD y, si no existe, caen a `WEBHOOK_URL` / `WEBHOOK_SECRET` del `.env`. La página muestra el origen (base de datos / `.env` / sin configurar).
-- La URL se valida (`http://` o `https://` con dominio) y tanto la URL como el secreto se muestran enmascarados. Se puede reemplazar o borrar lo guardado para volver al `.env`.
+- `ajustes_webhook_url()` / `ajustes_webhook_secret()` usan primero el valor de la BD y, si no existe, caen a `WEBHOOK_URL` / `WEBHOOK_SECRET` del `.env`.
+- La URL se valida (`http://` o `https://` con dominio) y tanto la URL como el secreto se muestran enmascarados. Los campos vacíos conservan el valor actual.
 - `MakeClient` y `webhook-make.php` usan estos valores efectivos y firman con el secreto vigente en el header `X-Autopub-Signature`.
 
 ### Prompts por canal
-- Hay **6 contenedores independientes**: Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram (cada canal tiene formato, tono y largo distintos, por eso se editan por separado).
-- Cada uno se guarda en la tabla `configuracion` con clave `prompt_blog`, `prompt_facebook`, `prompt_instagram`, `prompt_linkedin`, `prompt_facebook_historia` e `prompt_instagram_historia`. Si no hay nada guardado, se usa el prompt predeterminado del código (`clases/Ajustes.php`).
+- Pestañas para **6 canales independientes**: Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram.
+- Editor en **2 columnas**: izquierda **Instrucciones para la IA** (chips de placeholders en una sola fila con scroll horizontal + textarea), derecha **Prompt final** con datos de ejemplo.
+- Ambas cajas tienen altura fija de **420 px** con scroll vertical y se **sincronizan en vivo** al escribir o insertar un placeholder.
+- Cada canal se guarda en la tabla `configuracion` con clave `prompt_blog`, `prompt_facebook`, `prompt_instagram`, `prompt_linkedin`, `prompt_facebook_historia` e `prompt_instagram_historia`. Si no hay nada guardado, se usa el prompt predeterminado del código (`clases/Ajustes.php`).
 - Placeholders disponibles: `{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{localidad_mayusculas}}`, `{{descripcion}}`, `{{tareas}}`, `{{requisitos}}`, `{{info_extra}}`, `{{como_postularse}}`, `{{fuente}}`, `{{url_blog}}`, `{{plataforma}}`, `{{empresa_conocida}}`, `{{aviso_pago}}`, `{{fecha_publicacion}}`, `{{horario_publicacion}}`.
 - Al generar, el sistema arma: **instrucciones editables + bloque de datos de la oferta + esquema JSON de respuesta**. El bloque de datos y el JSON no se editan desde la UI y garantizan que la respuesta se pueda interpretar.
 - La generación "todo" (`subir.php` y `editar.php`) hace **una llamada por canal** para respetar cada prompt.
 - Botón **Restaurar predeterminado** por canal (borra la personalización guardada).
 
 ### API Keys
+- Pestañas **Texto** e **Imágenes**, cada una con **Clave actual/nueva** en 2 columnas.
 - **Texto** (`ia_api_key_texto`): se usa en todas las llamadas de redacción. Si está vacía, cae al valor de `OPENROUTER_API_KEY` del `.env`.
 - **Imágenes** (`ia_api_key_imagen`): se guarda para una futura generación de imágenes por IA; hoy `ImageComposer` usa PHP GD.
-- Las claves se muestran siempre enmascaradas y el formulario permite reemplazarlas o borrarlas.
-- **Probar clave de texto** consulta `GET /key` de OpenRouter (sin costo).
+- Debajo de **Clave actual** se muestra el estado **Correcto / Con error / Sin configurar** y el **Modelo actual** (`OPENROUTER_MODEL_TEXT` en Texto; **PHP GD** en Imágenes).
+- Las claves se muestran siempre enmascaradas; los campos vacíos conservan la clave actual.
+- **Probar conexión** (Texto) consulta `GET /key` de OpenRouter (sin costo).
 - La tabla `configuracion` se crea automáticamente (`CREATE TABLE IF NOT EXISTS`). Si el usuario de BD no tuviera permisos de creación, la página muestra el SQL para ejecutar en phpMyAdmin.
 - **Nota de seguridad:** por decisión del usuario, las páginas de Administración no tienen login; cualquiera con la URL puede acceder (las claves nunca se muestran completas).
 

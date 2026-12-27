@@ -1,0 +1,208 @@
+# Autopub — Panel de Administración (`admin-*.php`)
+
+Documentación del estado actual de las cuatro pantallas de **Administración**:
+`admin-meta.php`, `admin-webhook.php`, `admin-api.php` y `admin-prompts.php`.
+
+---
+
+## Criterios generales de diseño
+
+Todas las pantallas comparten el **sistema visual Autopub** (`assets/app.css`, tema oscuro con acento teal):
+
+- **Encabezado limpio**: sin etiqueta *Administración*, sin subtítulo y sin botones de acceso rápido a otras páginas. `ui_start()` en `clases/Ui.php` omite el `<p class="eyebrow">` cuando el texto viene vacío.
+- **Pestañas y paneles del brand**: `.tabs-wrap` / `.tabs` / `.tab-btn` y `.tab-panels` / `.tab-panel`, con panel `.panel-head` (`panel-title` + `panel-meta`).
+- **Campos en 2 columnas**: `.grid-2` con etiquetas simples y cajas de valor enmascarado `.api-key-value`.
+- **Sin textos de ayuda innecesarios**: se eliminaron párrafos introductorios, leyendas de origen (`.env` / base de datos), checkboxes de «Borrar…» y notas extensas.
+- **Campos vacíos no pisan lo guardado**: al guardar, solo se actualizan los campos que tienen valor nuevo.
+- Los valores se guardan en la tabla `configuracion` (se crea sola con `ajustes_tabla_asegurar()`) y tienen prioridad sobre las variables del `.env`.
+- Los tokens y claves se muestran siempre **enmascarados** (nunca completos en el HTML).
+- Mensajes flash por GET (`?msg=guardado`, `?msg=sin_cambios`) y `logEvent()` para registrar cambios.
+
+---
+
+## 1) `admin-meta.php` — Meta Graph API
+
+### Pestañas
+
+| Pestaña | Contenido |
+|---|---|
+| **Facebook** | Campos de Fanpage |
+| **Instagram** | Campos de Instagram |
+| **Instructivo** | Guía paso a paso para obtener los tokens |
+
+### Campos (2 columnas × 2 filas por pestaña)
+
+**Facebook**
+- **ID Fanpage actual** / **ID Fanpage nuevo** (`meta_page_id`)
+- **Token Fanpage actual** / **Token Fanpage nuevo** (`meta_page_access_token`)
+
+**Instagram**
+- **ID Instagram actual** / **ID Instagram nuevo** (`meta_ig_user_id`)
+- **Token Instagram actual** / **Token Instagram nuevo (Content Publishing)** (`meta_ig_access_token`)
+
+### Estado y tipo de conexión
+
+Debajo de **Token Fanpage actual** y **Token Instagram actual** se muestra:
+
+- Etiqueta de estado:
+  - **Correcto** (verde, `.badge.publicado`) — la verificación contra Graph API dio OK.
+  - **Con error** (rojo, `.badge.error`) — la verificación devolvió error.
+  - **Sin configurar** (amarillo, `.badge.pendiente_ia`) — no hay token guardado.
+- Línea **Conexión: Meta Graph API**.
+
+La verificación usa `ajustes_meta_probar()` (GET a Graph API sin publicar) al cargar la página o al pulsar **Probar conexión**. Si hay credenciales configuradas, la consulta se ejecuta automáticamente para mostrar el estado.
+
+### Botones
+
+- **Guardar credenciales** (`accion=guardar`): guarda solo los campos nuevos no vacíos.
+- **Probar conexión** (`accion=probar`): valida los tokens contra Graph API y muestra el resultado por red.
+
+Ambos botones se **ocultan** cuando está activa la pestaña **Instructivo**.
+
+### Pestaña Instructivo
+
+Resumen guiado por `Instructivo-Meta-Graph-API.md`:
+
+1. **Requisitos y app**: Página de Facebook, Instagram profesional vinculada, portafolio comercial de Business Manager; crear app tipo Negocio y agregar los casos de uso *Administrar todos los aspectos de tu página* y *API de Instagram*; permisos recomendados por red; rol **Evaluador de Instagram**.
+2. **Usuario del sistema y token**: crear el usuario del sistema (rol Empleado), asignarle Página, cuenta de Instagram y app con **Control total**; **Generar token** con caducidad **Nunca** y permisos de Página e Instagram; verificar en el depurador (`System User`, `Válido`, `Caducidad: Nunca`).
+3. **Obtener los IDs**: consultas en el Explorador de Graph API (`me/businesses`, `{business-id}/owned_pages`, `{page-id}?fields=instagram_business_account`).
+4. **Cargar en Autopub y errores comunes**: pegar IDs/tokens → Guardar credenciales → Probar conexión; explicación de errores típicos (`No hay permisos disponibles`, `publish_actions deprecated`, `Session has expired`, cuenta de Instagram sin asignar).
+
+### Notas técnicas
+
+- La publicación en Facebook usa el Page Access Token que `MetaClient::obtenerPageAccessToken()` obtiene canjeando el token del Usuario del sistema (`GET /{page-id}?fields=access_token`).
+- Un mismo token de Usuario del sistema puede usarse en Fanpage e Instagram si incluye permisos de ambas redes.
+- Guía completa de Meta: [`META-GRAPH-API.md`](META-GRAPH-API.md).
+
+---
+
+## 2) `admin-webhook.php` — Webhook (Make / n8n)
+
+### Estructura
+
+Panel único con el estilo del brand (sin pestañas) y campos en **2 columnas × 2 filas**:
+
+- **URL actual** / **URL nueva** (`webhook_url`)
+- **Secreto HMAC actual** / **Secreto HMAC nuevo** (`webhook_secret`)
+
+### Placeholders de guía
+
+- **URL nueva**: `URL del webhook de Make o n8n (ej. https://hook.us1.make.com/...)`
+- **Secreto HMAC nuevo**: `Secreto HMAC de 32 caracteres (dejalo vacío para conservar el actual)`
+
+### Comportamiento
+
+- La URL se valida con `ajustes_webhook_url_valida()` (debe empezar con `http://` o `https://` e incluir dominio).
+- Campos vacíos no modifican lo guardado.
+- Eliminados: párrafo introductorio, badges de estado, orígenes, checkboxes de borrar, hints y nota final.
+- Botón único **Guardar webhook**.
+- Se usa en `MakeClient` y `webhook-make.php`, firmando con `X-Autopub-Signature`.
+
+---
+
+## 3) `admin-api.php` — APIs de IA
+
+### Pestañas
+
+| Pestaña | Contenido |
+|---|---|
+| **Texto** | API Key de OpenRouter |
+| **Imágenes** | API Key de imágenes (reservada) |
+
+### Campos (2 columnas por pestaña)
+
+- **Clave actual** / **Clave nueva** (`ia_api_key_texto`)
+- **Clave actual** / **Clave nueva** (`ia_api_key_imagen`)
+
+### Estado y modelo
+
+Debajo de **Clave actual** en cada pestaña:
+
+- Etiqueta de estado:
+  - **Correcto** (verde), **Con error** (rojo) o **Sin configurar** (amarillo).
+  - En **Texto** se verifica contra OpenRouter con `ajustes_probar_api_texto()` (`GET /key`, sin consumo).
+  - En **Imágenes** se muestra **Correcto** si hay clave guardada y **Sin configurar** si no.
+- **Modelo actual**:
+  - Texto: valor de `OPENROUTER_MODEL_TEXT`.
+  - Imágenes: **PHP GD** (generación local actual; la clave de imágenes queda reservada).
+
+### Botones
+
+- **Texto**: **Guardar clave** y **Probar conexión**.
+- **Imágenes**: **Guardar clave**.
+
+### Eliminado
+
+Párrafos introductorios, badges de origen, checkboxes de borrar, hints y la sección **Modelos en uso**.
+
+---
+
+## 4) `admin-prompts.php` — Prompts de IA
+
+### Pestañas por canal
+
+Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram (clic cambia de pestaña y actualiza `?canal=` en la URL).
+
+### Editor en 2 columnas
+
+- **Izquierda — Instrucciones para la IA**:
+  - Chips de placeholders **en una sola fila** con scroll horizontal (`.ph-chips.ph-chips--row`).
+  - Textarea del prompt (`.prompt-box`, altura fija 420 px con scroll vertical).
+- **Derecha — Prompt final**:
+  - Vista previa del prompt completo con datos de ejemplo (`.editor-preview.prompt-box`, misma altura fija de 420 px con scroll vertical).
+
+### Sincronización en vivo
+
+- Al escribir en **Instrucciones para la IA** se actualiza **Prompt final** en tiempo real, sin recargar la página.
+- Al insertar un placeholder desde los chips también se actualiza la vista previa.
+- El cálculo en JavaScript replica el del servidor:
+  1. Reemplaza los placeholders `{{...}}` por los valores de la oferta de ejemplo.
+  2. Recorta espacios finales (`rtrim`).
+  3. Agrega el **bloque de datos** de la oferta.
+  4. Agrega el **formato de respuesta JSON** del canal.
+- Los datos de ejemplo por canal se inyectan en `<script type="application/json" class="prompt-demo" data-canal="...">` (valores, bloque de datos y bloque de respuesta).
+
+### Acciones
+
+- **Guardar prompt** (`accion=guardar`): guarda en `configuracion` con clave `prompt_<canal>`.
+- **Restaurar predeterminado** (`accion=restaurar`): borra la personalización y vuelve al prompt del código.
+- El encabezado de cada canal muestra solo **Personalizado** o **Predeterminado** (sin fecha).
+- Eliminados: párrafo introductorio, hint largo bajo el textarea y el `<details>` de vista previa (reemplazado por la columna derecha).
+
+### Placeholders disponibles
+
+`{{empresa}}`, `{{puesto}}`, `{{localidad}}`, `{{localidad_mayusculas}}`, `{{descripcion}}`, `{{tareas}}`, `{{requisitos}}`, `{{info_extra}}`, `{{como_postularse}}`, `{{fuente}}`, `{{url_blog}}`, `{{plataforma}}`, `{{empresa_conocida}}`, `{{aviso_pago}}`, `{{fecha_publicacion}}`, `{{horario_publicacion}}`.
+
+---
+
+## Componentes y CSS agregados
+
+En `assets/app.css`:
+
+- `.ph-chips--row`: chips de placeholders en una fila con scroll horizontal (`flex-wrap: nowrap; overflow-x: auto;`).
+- `.ph-chips--row .ph-chip`: sin salto de línea y sin encogerse.
+- `.prompt-box`: altura fija 420 px (`height`/`min-height`/`max-height`) con `overflow: auto`, usada en el textarea y en la vista previa.
+
+En `clases/Ui.php`:
+
+- `ui_start()` omite `<p class="eyebrow">` si el texto está vacío.
+
+---
+
+## Archivos relacionados
+
+- `admin-meta.php`
+- `admin-webhook.php`
+- `admin-api.php`
+- `admin-prompts.php`
+- `clases/Ajustes.php` (helpers `ajustes_meta_*()`, `ajustes_probar_api_texto()`, `ajustes_prompt_*()`, `ajustes_webhook_*()`)
+- `clases/Ui.php` (shell y componentes)
+- `assets/app.css` (sistema visual y clases de prompts)
+- `md/UI-EDITAR.md` (resumen de cambios de UI por pantalla)
+- `md/META-GRAPH-API.md` (guía completa de Meta Graph API)
+
+---
+
+## Nota de seguridad
+
+Las páginas de Administración no tienen login por decisión del proyecto: cualquiera con la URL puede acceder y modificar la configuración. Las claves y tokens nunca se muestran completos (se enmascaran). Se recomienda proteger el panel (`.htpasswd`, contraseña de directorio en Hostinger o restricción por IP), dejando público `generado/` para que Instagram pueda descargar las imágenes.
