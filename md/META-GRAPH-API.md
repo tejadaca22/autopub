@@ -75,10 +75,88 @@ Los permisos se agregan **dentro de cada caso de uso**, no en "Ajustes → Bási
 > En Autopub los permisos de Instagram alcanzan con `instagram_basic` + `instagram_content_publish`; los de mensajes/comentarios se dejan porque vienen en el mismo caso de uso.
 > Si falta `business_management`, `GET /{business-id}/owned_pages` devuelve vacío o error de permisos, y no se puede obtener el Page Access Token del portafolio.
 
+> **Pantalla actual de Meta:** el caso de uso de Instagram aparece como **“API de Instagram”** (inicio de sesión unificado). En **Personalizar caso de uso** se elige el token de **usuario del sistema (SUAT)**, caducidad **Nunca**, los activos (cuenta de Instagram) y los permisos (`instagram_basic`, `instagram_content_publish`, etc.). Esa configuración es la que habilita los permisos de Instagram en el token; no se borra. Las URL de redireccionamiento, URL de inicio de sesión, webhooks y la revisión de la app **no son necesarias** para publicar en cuentas propias.
+
 ### 2.2 Roles de la app
 
 1. **Configuración de la app → Roles de la app**: agregar la cuenta de Facebook que administra la Página y la cuenta de Instagram (rol **Evaluador de Instagram** / Administrador).
 2. Si el rol queda **Pendiente**, la cuenta de Instagram debe aceptar la invitación desde la app de Instagram: **Configuración → Herramientas para profesionales → Apps y sitios web → Invitaciones para evaluadores**.
+
+### 2.3 Token permanente con Usuario del sistema (forma correcta)
+
+El **Usuario del sistema** de Business Manager es la única forma de tener un token que **no caduca** (`Caducidad: Nunca`) para Facebook e Instagram a la vez. Un usuario del sistema es solo una identidad: **no tiene permisos por sí mismo**. Los permisos salen de la app (casos de uso) y los activos se asignan en Business Manager.
+
+**Requisitos previos:**
+- La app está vinculada al portafolio comercial (`Clientes T`, id `1642148112901469`): Business Settings → **Cuentas → Apps** (si no aparece, **Agregar app** existente → app `ES12`, id `3087652641405400`).
+- Los dos casos de uso están configurados con sus permisos (sección 2.1).
+- La cuenta de Instagram es profesional y está vinculada a la Página.
+
+**Paso 1 — Crear el usuario del sistema**
+
+1. Entrar a https://business.facebook.com/settings → **Usuarios → Usuarios del sistema**.
+2. **Agregar** → nombre (ej. `CODEINS IA`), rol **Empleado** (Employee) → crear.
+
+**Paso 2 — Asignar los 3 activos al usuario del sistema**
+
+Seleccionar el usuario → **Asignar activos** (o menú **… → Asignar activos**) y asignar:
+
+| Tipo de activo | Activo | Acceso |
+|---|---|---|
+| Página | Fundación Codeins (`101356978670742`) | Control total |
+| Cuenta de Instagram | fcodeins (`17841445726861569`) | Control total |
+| Apps | `ES12` (`3087652641405400`) | Control total / Administrar app |
+
+- La asignación de la **app** también se puede hacer desde **Cuentas → Apps → ES12 → Asignar personas → usuario del sistema → Administrar app**.
+- Si la cuenta de Instagram no aparece como activo asignable, primero vincularla a la Página/portafolio.
+- La pestaña **Apps instaladas** del usuario del sistema puede quedar vacía hasta generar el primer token: **es normal, no bloquea** si la app fue asignada como activo.
+
+**Paso 3 — Generar el token**
+
+1. En **Usuarios del sistema**, seleccionar el usuario → **Generar token**.
+2. Elegir la app `ES12` (`3087652641405400`).
+3. Vencimiento (Caducidad): **Nunca**.
+4. Marcar los permisos:
+
+| Red | Permisos |
+|---|---|
+| Facebook / Página | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` |
+| Instagram | `instagram_basic`, `instagram_content_publish` (opcionales: `instagram_manage_comments`, `instagram_manage_messages`) |
+
+5. **Generar token** → copiarlo en el momento (Meta lo muestra una sola vez). No pegarlo en el chat, en el repo ni en documentación.
+
+**Paso 4 — Verificar el token**
+
+Abrir https://developers.facebook.com/tools/debug/accesstoken/ y pegar el token. Debe mostrar:
+
+- **Tipo**: `System User` (Usuario del sistema)
+- **Válido**: `Verdadero`
+- **Caducidad / Vence**: `Nunca` (y acceso a datos: `Nunca` si se configuró así)
+- **Ámbitos**: los permisos marcados en el paso 3
+
+**Paso 5 — Cargarlo en Autopub**
+
+1. Ir a **Administración → Meta** (`admin-meta.php`).
+2. Pegar el token en **“Nuevo token de Página (Facebook)”**.
+3. Si el token incluye los permisos de Instagram, pegar **el mismo token** en **“Nuevo token de Instagram”**. Si solo tiene permisos de Página, dejar el token de Instagram que ya funciona.
+4. **Guardar credenciales** → **Probar conexión**: deben quedar **Facebook/Página válido** e **Instagram válido**.
+5. Publicar una pieza de prueba (recordar que publicar es real e irreversible).
+
+> **Canje automático del Page token:** Meta no acepta el token de Usuario del sistema directo contra `POST /{page-id}/photos` (devuelve `#200 publish_actions are not available`). `MetaClient::obtenerPageAccessToken()` hace `GET /{page-id}?fields=access_token` con el token del sistema y usa el Page token resultante para publicar. Por eso **un solo token de Usuario del sistema alcanza para Facebook e Instagram**.
+
+**Si la app también se usa desde la pantalla “Caso de uso → API de Instagram”**
+
+- En **Casos de uso → API de Instagram** (inicio de sesión unificado) se configura el **SUAT**: token de usuario del sistema, caducidad **Nunca**, cuenta de Instagram `fcodeins`, permisos `instagram_basic`, `instagram_content_publish`, etc. (configuración con identificador `1180574154712665`).
+- El botón **Generar token** de esa pantalla sirve para emitir el token de Instagram de esa cuenta, pero **solo cubre permisos de Instagram**. Para Facebook hay que generar el token desde **Usuarios del sistema** con los permisos de Página, o marcar ambos juegos de permisos al generar.
+- **No hace falta** configurar URL de redireccionamiento, URL de inicio de sesión, webhooks ni completar la revisión de la app para publicar en activos propios. Eso es para login con Instagram, mensajería/comentarios en tiempo real y cuentas de terceros.
+
+**Errores típicos**
+
+| Error | Causa | Solución |
+|---|---|---|
+| `No hay permisos disponibles. Asigna un rol de app al usuario del sistema o selecciona otra app para continuar.` | El usuario del sistema no tiene rol en la app (aunque tenga la Página asignada) | Asignar la app `ES12` al usuario del sistema como activo (Control total) y reintentar **Generar token** |
+| En el usuario del sistema, Instagram dice “Todavía no hay nada asignado” | Falta asignar la cuenta de Instagram | Asignar `fcodeins` con Control total |
+| `(#200) The permission(s) publish_actions are not available` al publicar en la Página | Se usó el token del sistema directo contra `/page-id/photos` | En Autopub ya se canjea solo por el Page token; si se prueba con curl, obtener primero el Page token con `GET /{page-id}?fields=access_token` |
+| El token no incluye un permiso | El permiso no está configurado en **Casos de uso → Personalizar → Permisos** o no se marcó al generar | Configurar el permiso en el caso de uso y regenerar el token |
 
 ---
 
@@ -101,7 +179,7 @@ Caso real: el portafolio **Clientes T** administra la Página **Fundación Codei
 
    > **Importante:** en el Explorador la consulta se escribe como `me/businesses` (no `GET /me/businesses`): el Explorador ya antepone `https://graph.facebook.com/{version}/` y agrega el `access_token`, y el método (`GET`/`POST`) se elige en el desplegable de al lado. La forma `GET https://graph.facebook.com/v20.0/me/businesses?access_token=...` es la llamada HTTP real (curl, código, Postman).
 
-> El **Page Access Token** obtenido por `owned_pages`/`accounts` es el que se usa para publicar en la Página. El token de usuario normal no publica en feed/historias de Página igual de bien y puede caducar.
+> Para publicar en la Página, Meta exige el **Page Access Token** (el token de Usuario del sistema o de usuario normal no sirve directo contra `/page-id/photos`: devuelve `#200 publish_actions`). `MetaClient::obtenerPageAccessToken()` lo obtiene automáticamente. La forma recomendada de producción es generar el token con un **Usuario del sistema** (sección 2.3), que no caduca.
 
 ### 3.1 Consultas en el Explorador de Graph API
 
@@ -180,16 +258,16 @@ Resultados esperados (ejemplo real de Autopub, tokens omitidos):
 |---|---|---|
 | `META_API_VERSION` | Versión de Graph API (por defecto `v20.0`) | Manual |
 | `META_PAGE_ID` | ID numérico de la Página de Facebook | `owned_pages` / `accounts` |
-| `META_PAGE_ACCESS_TOKEN` | Page Access Token de la Página | `owned_pages?fields=access_token` |
+| `META_PAGE_ACCESS_TOKEN` | Page Access Token de la Página | **Token de Usuario del sistema** (sección 2.3) o `owned_pages?fields=access_token` |
 | `META_IG_USER_ID` | ID de la cuenta de Instagram Business | Bloque Instagram del caso de uso o `GET /{page-id}?fields=instagram_business_account` |
-| `META_IG_ACCESS_TOKEN` | Token para Instagram Content Publishing | **Generar token** en el caso de uso de Instagram (cuenta `fcodeins`) |
+| `META_IG_ACCESS_TOKEN` | Token para Instagram Content Publishing | **Token de Usuario del sistema** (sección 2.3) o **Generar token** en el caso de uso de Instagram (cuenta `fcodeins`) |
 
 En Autopub los tokens están **separados**:
 - `META_IG_ACCESS_TOKEN` → Instagram (si está vacío, `config.php` usa `META_PAGE_ACCESS_TOKEN` como respaldo).
-- `META_PAGE_ACCESS_TOKEN` → Facebook (feed e historias).
+- `META_PAGE_ACCESS_TOKEN` → Facebook (feed e historias). Puede ser el mismo token de Usuario del sistema que el de Instagram.
 
 > Los tokens son credenciales sensibles: **nunca** se pegan en el chat, en el repo ni en documentación. Si se filtran, regenerarlos.
-> El Page Access Token puede caducar; si empieza a fallar, regenerarlo desde el Explorador de Graph API y actualizar el `.env`.
+> **Lo recomendado para producción es un token de Usuario del sistema** (sección 2.3), que no caduca. Los tokens del Explorador de Graph API o de un usuario normal pueden vencer (60 días o al expirar la sesión); si se usan como respaldo, regenerarlos y actualizar **Administración → Meta** o el `.env`.
 
 ### 4.1 Configuración en el servidor (`.env`)
 
@@ -217,11 +295,10 @@ Si el `.env` queda dentro de `public_html`, el deploy de Git de Hostinger puede 
 
 Los tokens también se pueden guardar en la tabla `configuracion` desde **Administración → Meta** (`admin-meta.php`), que tiene prioridad sobre el `.env`:
 
-1. En Meta for Developers, generar un token de usuario con permisos `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`, `instagram_basic` e `instagram_content_publish`.
-2. Obtener el Page Access Token y el token de Instagram (ver secciones anteriores) y los IDs.
-3. En **Administración → Meta**, pegar los valores nuevos (los campos vacíos conservan el valor actual; los tokens se muestran enmascarados).
-4. Pulsar **Probar conexión**: consulta Graph API sin publicar y avisa si cada token es válido; si aparece `Session has expired`, hay que regenerarlo.
-5. Pulsar **Guardar credenciales**. Las publicaciones (`editar.php`, `publicar-feed.php`, `publicar-historia.php`) usan primero estos valores y, si no hay, vuelven al `.env`.
+1. Generar el token nuevo: lo ideal es un **token de Usuario del sistema** (sección 2.3) con permisos de Página e Instagram; como respaldo, un token de usuario del Explorador con `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`, `instagram_basic` e `instagram_content_publish` y luego obtener el Page Access Token.
+2. En **Administración → Meta**, pegar el token en **“Nuevo token de Página (Facebook)”** y, si corresponde, en **“Nuevo token de Instagram”** (los campos vacíos conservan el valor actual; los tokens se muestran enmascarados).
+3. Pulsar **Probar conexión**: consulta Graph API sin publicar y avisa si cada token es válido; si aparece `Session has expired`, hay que regenerarlo.
+4. Pulsar **Guardar credenciales**. Las publicaciones (`editar.php`, `publicar-feed.php`, `publicar-historia.php`) usan primero estos valores y, si no hay, vuelven al `.env`.
 
 ---
 
@@ -394,7 +471,8 @@ Respuestas reales de éxito obtenidas:
 | Instagram rechaza la imagen | `image_url` no pública/HTTPS, formato incorrecto o aspecto inválido | Verificar que `APP_URL/generado/social/...` abra sin login; usar 1080×1920 historias y 1080×1080 feed |
 | Token de Página caducado | Los Page Access Token pueden expirar | Regenerar token desde el Explorador y actualizar `.env` o guardarlo desde **Administración → Meta** (`admin-meta.php`) |
 | `(#200) The permission(s) publish_actions are not available. It has been deprecated` al publicar en una Página | Se está usando el token de Usuario del sistema directo contra `/page-id/photos`; Meta exige el Page access token | `MetaClient::obtenerPageAccessToken()` canjea el token por el Page token automáticamente antes de publicar en Facebook |
-| `Error validating access token: Session has expired on ...` | Meta invalidó la sesión del token. Aunque el depurador diga «Nunca vence», un Page token generado con un usuario normal puede vencer cuando expira la sesión de ese usuario (o a los 60 días del token de larga duración) | Generar tokens nuevos y pegarlos en **Administración → Meta** → **Probar conexión** → **Guardar credenciales** (tienen prioridad sobre el `.env`). Para que no vuelva a pasar, usar un **Usuario del sistema** de Business Manager |
+| `Error validating access token: Session has expired on ...` | Meta invalidó la sesión del token. Aunque el depurador diga «Nunca vence», un Page token generado con un usuario normal puede vencer cuando expira la sesión de ese usuario (o a los 60 días del token de larga duración) | Generar tokens nuevos y pegarlos en **Administración → Meta** → **Probar conexión** → **Guardar credenciales** (tienen prioridad sobre el `.env`). Para que no vuelva a pasar, usar un **Usuario del sistema** de Business Manager (sección 2.3) |
+| `No hay permisos disponibles. Asigna un rol de app al usuario del sistema o selecciona otra app para continuar.` al generar token | El usuario del sistema no tiene la app asignada como activo (rol en la app) | Asignar la app al usuario del sistema con **Control total** (Asignar activos → Apps, o Apps → app → Asignar personas) y regenerar |
 
 ---
 
@@ -417,11 +495,12 @@ Respuestas reales de éxito obtenidas:
 
 - [ ] Crear app en Meta for Developers (tipo Negocio) con los 2 casos de uso.
 - [ ] Agregar permisos en **Casos de uso → Personalizar → Permisos** (Página: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`; Instagram: `instagram_basic`, `instagram_content_publish`, etc.) y verificar que queden **Listo para la prueba**.
-- [ ] Vincular Página e Instagram Business al portafolio comercial y asignar roles/evaluador.
+- [ ] Vincular Página e Instagram Business al portafolio comercial y asignar roles/evaluador (cuenta de Instagram como **Evaluador de Instagram**).
 - [ ] Aceptar la invitación de evaluador desde Instagram.
-- [ ] En el **Explorador de Graph API** (método GET en el desplegable, consulta solo con la ruta): seleccionar la app, agregar los permisos, generar token de usuario y consultar `me/businesses` → `{business-id}/owned_pages?fields=id,name,access_token` → `{page-id}?fields=instagram_business_account{id,username}`.
-- [ ] Obtener `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN` (`owned_pages`/`accounts` con `business_management`).
-- [ ] Obtener `META_IG_USER_ID` y generar `META_IG_ACCESS_TOKEN` en el caso de uso de Instagram (Generar tokens de acceso).
+- [ ] Crear un **Usuario del sistema** en Business Manager y asignarle Página (Control total), cuenta de Instagram (Control total) y app (Control total) — sección 2.3.
+- [ ] **Generar token** del usuario del sistema → app → vencimiento **Nunca** → permisos de Página e Instagram. Verificar en el depurador: System User, Válido, Caducidad Nunca.
+- [ ] Obtener los IDs: `META_PAGE_ID`, `META_IG_USER_ID` (con el Explorador: `me/businesses` → `{business-id}/owned_pages?fields=id,name,access_token` → `{page-id}?fields=instagram_business_account{id,username}`, o desde Business Manager).
+- [ ] Cargar el token de Usuario del sistema como `META_PAGE_ACCESS_TOKEN` y `META_IG_ACCESS_TOKEN` (o desde **Administración → Meta** → **Probar conexión** → **Guardar credenciales**).
 - [ ] Guardar todo en `.env` **fuera de `public_html`** y cargar las constantes en tu configuración.
 - [ ] Servir las imágenes desde una URL pública HTTPS (aspecto y pesos correctos).
 - [ ] Implementar los 4 flujos (feed FB, historia FB en 2 pasos, feed IG, historia IG con polling + reintento 9007) y devolver `success/http_code/error/response/id`.

@@ -190,6 +190,8 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 
 > Los `META_*` también pueden guardarse desde **Administración → Meta** (`admin-meta.php`), con botón **Probar conexión**. Si un token caduca (`Session has expired`), se actualiza ahí sin tocar el `.env`.
 
+> **Token permanente (recomendado):** se genera con un **Usuario del sistema** de Business Manager (Caducidad: Nunca), asignándole la Página, la cuenta de Instagram y la app, y marcando permisos de Página e Instagram. Un mismo token sirve para Facebook e Instagram; Autopub lo canjea por el Page token al publicar. Paso a paso en [`META-GRAPH-API.md`](META-GRAPH-API.md) → sección 2.3.
+
 > Guía completa de Meta Graph API (app, permisos, tokens, flujos y errores): [`META-GRAPH-API.md`](META-GRAPH-API.md).
 
 ---
