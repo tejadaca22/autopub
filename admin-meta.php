@@ -182,10 +182,12 @@ ui_start(
     </div>
 
     <p class="panel-lead">
-        Los tokens de Meta vencen. Si al publicar aparece un error como
-        <em>«Session has expired»</em>, generá tokens nuevos desde el
-        Explorador de Graph API y pegalos acá. Si guardás una configuración acá, tiene prioridad sobre las
-        variables del <code>.env</code>; si marcás «Borrar», el sistema vuelve a usar el <code>.env</code>.
+        Si al publicar aparece un error como <em>«Session has expired»</em>, Meta invalidó la sesión del token.
+        Aunque el depurador de tokens muestre «Nunca vence», un token generado con un usuario normal puede morir
+        cuando vence la sesión de ese usuario (o a los 60 días si es de larga duración). Para un token realmente
+        permanente usá un <strong>Usuario del sistema</strong> de Business Manager. Si guardás una configuración acá,
+        tiene prioridad sobre las variables del <code>.env</code>; si marcás «Borrar», el sistema vuelve a usar el
+        <code>.env</code>.
     </p>
 
     <div class="api-status">

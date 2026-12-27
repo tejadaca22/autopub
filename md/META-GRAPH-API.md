@@ -393,7 +393,7 @@ Respuestas reales de éxito obtenidas:
 | Error de permisos al publicar en IG | Cuenta no profesional, no vinculada a la Página, o falta `instagram_content_publish` | Verificar cuenta Business/Creator vinculada y permisos del caso de uso |
 | Instagram rechaza la imagen | `image_url` no pública/HTTPS, formato incorrecto o aspecto inválido | Verificar que `APP_URL/generado/social/...` abra sin login; usar 1080×1920 historias y 1080×1080 feed |
 | Token de Página caducado | Los Page Access Token pueden expirar | Regenerar token desde el Explorador y actualizar `.env` o guardarlo desde **Administración → Meta** (`admin-meta.php`) |
-| `Error validating access token: Session has expired on ...` | El token de Página o de Instagram venció | Generar tokens nuevos en Meta y pegarlos en **Administración → Meta** → **Probar conexión** → **Guardar credenciales** (tienen prioridad sobre el `.env`) |
+| `Error validating access token: Session has expired on ...` | Meta invalidó la sesión del token. Aunque el depurador diga «Nunca vence», un Page token generado con un usuario normal puede vencer cuando expira la sesión de ese usuario (o a los 60 días del token de larga duración) | Generar tokens nuevos y pegarlos en **Administración → Meta** → **Probar conexión** → **Guardar credenciales** (tienen prioridad sobre el `.env`). Para que no vuelva a pasar, usar un **Usuario del sistema** de Business Manager |
 
 ---
 

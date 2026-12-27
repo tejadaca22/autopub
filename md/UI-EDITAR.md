@@ -77,6 +77,11 @@ Para actualizarlo sin tocar el `.env` del servidor:
 Los valores guardados en la tabla `configuracion` tienen prioridad sobre el `.env`
 y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 
+> Aunque el depurador de Meta muestre «Nunca vence», un token generado con un usuario
+> normal puede invalidarse cuando vence la sesión de ese usuario (o a los 60 días si es
+> de larga duración). Para un token permanente, usar un **Usuario del sistema** de
+> Business Manager.
+
 ## Archivos tocados
 
 - `editar.php`: textos, botones, sincronización en vivo, migración y guardado de `url_publicada`, cabecera con accesos por red, uso de credenciales Meta administrables.
