@@ -1,0 +1,58 @@
+<?php
+// ============================================
+// Autopub - Publicar publicación (feed) directamente vía Meta Graph API
+// Uso: publicar-feed.php?oferta_id=123&plataforma=facebook|instagram
+// ============================================
+declare(strict_types=1);
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/MetaClient.php';
+header('Content-Type: application/json; charset=utf-8');
+
+$ofertaId = filter_input(INPUT_GET, 'oferta_id', FILTER_VALIDATE_INT);
+$plataforma = (string)(filter_input(INPUT_GET, 'plataforma', FILTER_SANITIZE_SPECIAL_CHARS) ?? '');
+if (!$ofertaId || !in_array($plataforma, ['facebook', 'instagram'], true)) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'oferta_id y plataforma (facebook|instagram) requeridos']);
+    exit;
+}
+
+try {
+    $pdo = db();
+    $stmt = $pdo->prepare("SELECT * FROM piezas_redes_sociales WHERE oferta_id = ? AND plataforma = ? ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$ofertaId, $plataforma]);
+    $pieza = $stmt->fetch();
+    if (!$pieza) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Pieza no encontrada']);
+        exit;
+    }
+
+    $imagenPath = SOCIAL_DIR . '/' . $plataforma . '/' . basename((string)$pieza['archivo_imagen']);
+    if (!is_file($imagenPath)) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Imagen no encontrada']);
+        exit;
+    }
+
+    $texto = (string)$pieza['texto_copia'];
+
+    if ($plataforma === 'facebook') {
+        $res = MetaClient::publicarFeedFacebook($imagenPath, $texto, (string)META_PAGE_ID, (string)META_PAGE_ACCESS_TOKEN);
+    } else {
+        $imagenUrl = rtrim(APP_URL, '/') . '/generado/social/' . $plataforma . '/' . basename((string)$pieza['archivo_imagen']);
+        $res = MetaClient::publicarFeedInstagram($imagenUrl, $texto, (string)META_IG_USER_ID, (string)META_IG_ACCESS_TOKEN);
+    }
+
+    if ($res['success']) {
+        $pdo->prepare("UPDATE piezas_redes_sociales SET estado = 'publicado' WHERE id = ?")->execute([(int)$pieza['id']]);
+        if (!empty($res['id'])) {
+            $pdo->prepare("INSERT INTO log_ejecucion (accion, detalle) VALUES (?, ?)")->execute(['meta_feed', "Oferta #$ofertaId: $plataforma publicada (id " . $res['id'] . ")"]);
+        }
+    }
+
+    http_response_code($res['http_code'] ?: 200);
+    echo json_encode($res);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+}
