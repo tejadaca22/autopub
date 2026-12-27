@@ -42,6 +42,10 @@ final class MetaClient
             return ['success' => false, 'http_code' => 0, 'error' => 'Imagen no encontrada: ' . $imagenPath, 'response' => '', 'id' => null];
         }
 
+        // Los endpoints de Página requieren el Page access token, no el token
+        // de Usuario del sistema directo (si no, Meta responde publish_actions).
+        $accessToken = self::obtenerPageAccessToken($pageId, $accessToken);
+
         // Paso 1: subir la foto como no publicada
         $urlUpload = self::graphBase() . '/' . rawurlencode($pageId) . '/photos';
         $ch = curl_init();
@@ -113,6 +117,10 @@ final class MetaClient
         if (!is_file($imagenPath) || !is_readable($imagenPath)) {
             return ['success' => false, 'http_code' => 0, 'error' => 'Imagen no encontrada: ' . $imagenPath, 'response' => '', 'id' => null];
         }
+
+        // Los endpoints de Página requieren el Page access token, no el token
+        // de Usuario del sistema directo (si no, Meta responde publish_actions).
+        $accessToken = self::obtenerPageAccessToken($pageId, $accessToken);
 
         $url = self::graphBase() . '/' . rawurlencode($pageId) . '/photos';
         $ch = curl_init();
@@ -288,6 +296,34 @@ final class MetaClient
             $error = 'HTTP ' . $code2;
         }
         return ['success' => $ok, 'http_code' => $code2, 'error' => $error, 'response' => (string)$resp2, 'id' => $id !== null ? (string)$id : null];
+    }
+
+    /**
+     * Canjea un token de Usuario del sistema (o de usuario) por el Page access
+     * token de la Página. Si el token ya es de Página o el canje falla,
+     * devuelve el token original para no romper el flujo.
+     */
+    public static function obtenerPageAccessToken(string $pageId, string $accessToken): string
+    {
+        if ($pageId === '' || $accessToken === '') {
+            return $accessToken;
+        }
+        $code = 0;
+        $err = '';
+        $resp = self::getJson(
+            self::graphBase() . '/' . rawurlencode($pageId)
+            . '?fields=access_token&access_token=' . rawurlencode($accessToken),
+            $code,
+            $err
+        );
+        if ($resp === false) {
+            return $accessToken;
+        }
+        $data = json_decode((string)$resp, true);
+        if (is_array($data) && !empty($data['access_token'])) {
+            return (string)$data['access_token'];
+        }
+        return $accessToken;
     }
 
     // ------------------------------------------------------------------
