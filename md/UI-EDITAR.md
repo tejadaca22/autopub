@@ -90,6 +90,8 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - `clases/Ui.php`: eliminación del enlace "Ver blog ↗" del rail y acceso **Administración → Meta**.
 - `admin-meta.php`: pantalla para actualizar IDs/tokens de Meta y probar la conexión; pestañas Facebook/Instagram y encabezado limpio.
 - `admin-webhook.php`: rediseño con el estilo del brand, encabezado limpio y campos URL/Secreto en 2 columnas.
+- `admin-api.php`: rediseño con pestañas Texto/Imágenes, encabezado limpio y claves en 2 columnas.
+- `admin-prompts.php`: encabezado limpio y editor en 2 columnas (instrucciones + prompt final).
 - `publicar-feed.php` / `publicar-historia.php`: usan las credenciales Meta administrables.
 - `assets/app.css`: igualación de alturas del editor y la vista previa HTML.
 - `md/README.md` y `md/META-GRAPH-API.md`: documentación actualizada.
@@ -115,3 +117,22 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - Eliminados: el párrafo introductorio (`panel-lead`), las leyendas de origen (`Origen de la URL`, `Origen del secreto`), el badge **Activo/Sin configurar** con el estado, los checkboxes **«Borrar… y volver a usar el del .env»**, los hints de ayuda y la nota final.
 - Los campos nuevos vacíos no modifican el valor guardado; si la URL no es válida se muestra el error.
 - Se mantiene el botón **Guardar webhook**.
+
+## 5) `admin-api.php` (Administración → APIs de IA)
+
+- Rediseño con el estilo del brand y encabezado limpio (sin etiqueta **Administración**, subtítulo ni botón **Prompts de IA**).
+- **2 pestañas**: **Texto** (OpenRouter) e **Imágenes** (Opcional).
+- Cada pestaña muestra **Clave actual** y **Clave nueva** en **2 columnas**.
+- Eliminados: los párrafos introductorios, los badges de estado y origen (`Origen: .env/Base de datos`), los checkboxes de borrar, los hints y la sección **Modelos en uso**.
+- La pestaña **Texto** mantiene **Guardar clave** y **Probar conexión**; la pestaña **Imágenes** mantiene **Guardar clave**.
+- Los campos vacíos no modifican el valor guardado; el backend ya no procesa checkboxes de borrado.
+
+## 6) `admin-prompts.php` (Administración → Prompts de IA)
+
+- Encabezado limpio (sin etiqueta **Administración**, subtítulo ni botón **APIs de IA**).
+- Se mantienen las pestañas por canal (Blog, Facebook, Instagram, LinkedIn, Historias).
+- El editor quedó en **2 columnas**:
+  - Izquierda: **Instrucciones para la IA** con los chips de placeholders y el textarea.
+  - Derecha: **Prompt final** (vista previa con datos de ejemplo, antes oculta en un `<details>`).
+- Eliminados: el párrafo introductorio (`panel-lead`), el hint largo bajo el textarea y la fecha de última actualización en el encabezado de cada canal (queda solo **Personalizado** / **Predeterminado**).
+- Se mantienen **Guardar prompt** y **Restaurar predeterminado**.

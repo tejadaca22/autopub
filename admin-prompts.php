@@ -101,10 +101,10 @@ $ofertaDemo = [
 ui_start(
     'Autopub · Prompts de IA',
     'admin-prompts',
-    'Administración',
+    '',
     'Prompts de IA',
-    'Definí cómo redacta la IA cada canal. Podés usar los placeholders para insertar los datos de la oferta.',
-    '<a href="admin-api.php" class="btn btn-sm">APIs de IA</a>',
+    '',
+    '',
     'title-sm'
 );
 ?>
@@ -153,52 +153,38 @@ ui_start(
             <div class="panel-head">
                 <h2 class="panel-title">Prompt · <?= h($label) ?></h2>
                 <span class="panel-meta">
-                    <?php if ($esPersonalizado): ?>
-                        Personalizado<?= $actualizado !== '' ? ' · ' . h(date('d/m/Y H:i', strtotime($actualizado))) : '' ?>
-                    <?php else: ?>
-                        Predeterminado
-                    <?php endif; ?>
+                    <?= $esPersonalizado ? 'Personalizado' : 'Predeterminado' ?>
                 </span>
             </div>
-
-            <p class="panel-lead">
-                Escribí libremente las instrucciones, el tono y el formato para <strong><?= h($label) ?></strong>.
-                Usá los placeholders para insertar datos de la oferta donde los necesites.
-                El sistema agrega automáticamente, al final, el bloque de datos y el formato JSON de respuesta:
-                eso no se edita acá y garantiza que la generación no se rompa.
-            </p>
 
             <form method="post" action="admin-prompts.php" class="prompt-form">
                 <input type="hidden" name="canal" value="<?= h($canal) ?>">
 
-                <div class="field">
-                    <label class="label" for="prompt-<?= h($canal) ?>">Instrucciones para la IA</label>
+                <div class="grid-2">
+                    <div class="field">
+                        <label class="label" for="prompt-<?= h($canal) ?>">Instrucciones para la IA</label>
 
-                    <div class="ph-chips" data-target="prompt-<?= h($canal) ?>">
-                        <span class="ph-label">Insertar:</span>
-                        <?php foreach (ajustes_placeholders() as $placeholder => $descripcion): ?>
-                            <button type="button" class="ph-chip" data-ph="<?= h($placeholder) ?>" title="<?= h($descripcion) ?>">
-                                <?= h($placeholder) ?>
-                            </button>
-                        <?php endforeach; ?>
+                        <div class="ph-chips" data-target="prompt-<?= h($canal) ?>">
+                            <span class="ph-label">Insertar:</span>
+                            <?php foreach (ajustes_placeholders() as $placeholder => $descripcion): ?>
+                                <button type="button" class="ph-chip" data-ph="<?= h($placeholder) ?>" title="<?= h($descripcion) ?>">
+                                    <?= h($placeholder) ?>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+
+                        <textarea class="input code-area prompt-area"
+                            id="prompt-<?= h($canal) ?>"
+                            name="prompt"
+                            rows="22"
+                            spellcheck="false"><?= h($prompt) ?></textarea>
                     </div>
 
-                    <textarea class="input code-area prompt-area"
-                        id="prompt-<?= h($canal) ?>"
-                        name="prompt"
-                        rows="22"
-                        spellcheck="false"><?= h($prompt) ?></textarea>
-
-                    <p class="hint">
-                        Los placeholders se reemplazan con los datos reales de cada oferta al momento de generar.
-                        Si borrás un placeholder, la IA igual recibe los datos en el bloque automático del final.
-                    </p>
+                    <div class="field">
+                        <label class="label">Prompt final</label>
+                        <pre class="editor-preview" style="margin:0;"><?= h($promptFinal) ?></pre>
+                    </div>
                 </div>
-
-                <details class="prompt-preview">
-                    <summary>Ver el prompt final que recibe la IA (con datos de ejemplo)</summary>
-                    <pre><?= h($promptFinal) ?></pre>
-                </details>
 
                 <div class="form-actions">
                     <button type="submit" name="accion" value="guardar" class="btn btn-primary"<?= $dbOk ? '' : ' disabled' ?>>
