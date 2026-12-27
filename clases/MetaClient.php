@@ -125,6 +125,8 @@ final class MetaClient
 
         // Paso 1: crear contenedor
         $url = self::graphBase() . '/' . rawurlencode($igUserId) . '/media';
+        $code = 0;
+        $err = '';
         $resp = self::postForm($url, [
             'image_url'    => $imagenUrl,
             'media_type'   => 'STORIES',
@@ -144,6 +146,8 @@ final class MetaClient
         $estado = '';
         for ($intento = 0; $intento < 10; $intento++) {
             sleep(2);
+            $chkCode = 0;
+            $chkErr = '';
             $chk = self::getJson(
                 self::graphBase() . '/' . rawurlencode($creationId) . '?fields=status_code&access_token=' . rawurlencode($accessToken),
                 $chkCode,
@@ -169,6 +173,7 @@ final class MetaClient
         $url2 = self::graphBase() . '/' . rawurlencode($igUserId) . '/media_publish';
         $data2 = null;
         $code2 = 0;
+        $err2 = '';
         $resp2 = '';
         for ($intento = 0; $intento < 3; $intento++) {
             $resp2 = self::postForm($url2, [
