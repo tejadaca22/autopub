@@ -88,16 +88,18 @@ Caso real: el portafolio **Clientes T** administra la Página **Fundación Codei
 
 1. En https://business.facebook.com/ verificar que la app esté conectada (Configuración → Integraciones → Apps conectadas) y que Página e Instagram sean activos del portafolio.
 2. La cuenta de Instagram debe ser **Profesional (Business o Creator)** y estar **vinculada a la Página de Facebook**.
-3. En el **Explorador de Graph API** (con un token de usuario que tenga `business_management`):
+3. En el **Explorador de Graph API** (con el método `GET` seleccionado en el desplegable y un token de usuario que tenga `business_management`), escribir **solo la ruta** en el campo de consulta (sin `GET`, sin `/` inicial y sin URL base):
    ```
-   GET /me/businesses
+   me/businesses
    → devuelve el portafolio (ej. Clientes T, id 1642148112901469)
 
-   GET /{business-id}/owned_pages?fields=id,name,access_token
+   {business-id}/owned_pages?fields=id,name,access_token
    → devuelve la Página con SU access_token (Page Access Token), ej.
      Fundación Codeins, id 101356978670742
    ```
-   Alternativa sin portafolio: `GET /me/accounts?fields=id,name,access_token`.
+   Alternativa sin portafolio: `me/accounts?fields=id,name,access_token`.
+
+   > **Importante:** en el Explorador la consulta se escribe como `me/businesses` (no `GET /me/businesses`): el Explorador ya antepone `https://graph.facebook.com/{version}/` y agrega el `access_token`, y el método (`GET`/`POST`) se elige en el desplegable de al lado. La forma `GET https://graph.facebook.com/v20.0/me/businesses?access_token=...` es la llamada HTTP real (curl, código, Postman).
 
 > El **Page Access Token** obtenido por `owned_pages`/`accounts` es el que se usa para publicar en la Página. El token de usuario normal no publica en feed/historias de Página igual de bien y puede caducar.
 
@@ -117,41 +119,49 @@ El **Explorador de Graph API** (Graph API Explorer) es la herramienta web para p
 5. Clic en **Generar token de acceso** (Generate Access Token) → iniciar sesión con la cuenta de Facebook que administra la Página y el portafolio → aceptar los permisos. El token aparece en el campo **Token de acceso**.
 6. Escribir la consulta en el campo **Consulta** (Query) y pulsar **Enviar** (Send). La respuesta JSON aparece a la derecha.
 
-**Consultas útiles (con `GET`):**
+**Consultas útiles (para pegar en el campo «Consulta» del Explorador):**
 
-```graphql
+> En el Explorador el método **GET** ya está seleccionado en el desplegable; en la consulta se escribe **solo la ruta**, por ejemplo `me/businesses` (no `GET /me/businesses` ni la URL completa). El Explorador arma solo `https://graph.facebook.com/{version}/` + ruta + `access_token`.
+
+```text
 # 1) Confirmar el usuario y que el token funciona
-GET /me?fields=id,name
+me?fields=id,name
 
 # 2) Páginas administradas directamente por el usuario (incluye Page Access Token)
-GET /me/accounts?fields=id,name,access_token
+me/accounts?fields=id,name,access_token
 
 # 3) Portafolios comerciales (Business Manager) a los que pertenece el usuario
-GET /me/businesses?fields=id,name
+me/businesses?fields=id,name
 
 # 4) Páginas dentro de un portafolio (requiere business_management)
 #    Reemplazar {business-id} por el id que devolvió la consulta anterior
-GET /{business-id}/owned_pages?fields=id,name,access_token
+{business-id}/owned_pages?fields=id,name,access_token
 
 # 5) Datos de la Página + cuenta de Instagram vinculada
 #    Reemplazar {page-id} por el id de la Página
-GET /{page-id}?fields=id,name,instagram_business_account{id,username},access_token
+{page-id}?fields=id,name,instagram_business_account{id,username},access_token
 
 # 6) Confirmar la cuenta de Instagram y su tipo
 #    Reemplazar {ig-user-id} por el id de instagram_business_account
-GET /{ig-user-id}?fields=id,username,account_type
+{ig-user-id}?fields=id,username,account_type
+```
+
+Equivalencia fuera del Explorador (curl / código / Postman):
+
+```http
+GET https://graph.facebook.com/v20.0/me/businesses?fields=id,name&access_token=TOKEN
 ```
 
 Resultados esperados (ejemplo real de Autopub, tokens omitidos):
 
 ```json
-// GET /me/businesses
+// Consulta: me/businesses
 { "data": [ { "id": "1642148112901469", "name": "Clientes T" } ] }
 
-// GET /1642148112901469/owned_pages?fields=id,name,access_token
+// Consulta: 1642148112901469/owned_pages?fields=id,name,access_token
 { "data": [ { "id": "101356978670742", "name": "Fundación Codeins", "access_token": "EAA..." } ] }
 
-// GET /101356978670742?fields=id,name,instagram_business_account{id,username}
+// Consulta: 101356978670742?fields=id,name,instagram_business_account{id,username}
 { "id": "101356978670742", "name": "Fundación Codeins",
   "instagram_business_account": { "id": "17841445726861569", "username": "fcodeins" } }
 ```
@@ -397,7 +407,7 @@ Respuestas reales de éxito obtenidas:
 - [ ] Agregar permisos en **Casos de uso → Personalizar → Permisos** (Página: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`; Instagram: `instagram_basic`, `instagram_content_publish`, etc.) y verificar que queden **Listo para la prueba**.
 - [ ] Vincular Página e Instagram Business al portafolio comercial y asignar roles/evaluador.
 - [ ] Aceptar la invitación de evaluador desde Instagram.
-- [ ] En el **Explorador de Graph API**: seleccionar la app, agregar los permisos, generar token de usuario y consultar `GET /me/businesses` → `GET /{business-id}/owned_pages?fields=id,name,access_token` → `GET /{page-id}?fields=instagram_business_account{id,username}`.
+- [ ] En el **Explorador de Graph API** (método GET en el desplegable, consulta solo con la ruta): seleccionar la app, agregar los permisos, generar token de usuario y consultar `me/businesses` → `{business-id}/owned_pages?fields=id,name,access_token` → `{page-id}?fields=instagram_business_account{id,username}`.
 - [ ] Obtener `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN` (`owned_pages`/`accounts` con `business_management`).
 - [ ] Obtener `META_IG_USER_ID` y generar `META_IG_ACCESS_TOKEN` en el caso de uso de Instagram (Generar tokens de acceso).
 - [ ] Guardar todo en `.env` **fuera de `public_html`** y cargar las constantes en tu configuración.
