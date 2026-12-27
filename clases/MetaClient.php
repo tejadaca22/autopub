@@ -74,6 +74,8 @@ final class MetaClient
 
         // Paso 2: publicar la historia con ese photo_id
         $urlStory = self::graphBase() . '/' . rawurlencode($pageId) . '/photo_stories';
+        $code2 = 0;
+        $err2 = '';
         $resp2 = self::postForm($urlStory, [
             'photo_id'     => $photoId,
             'access_token' => $accessToken,
