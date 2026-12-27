@@ -65,14 +65,16 @@ Al pie se muestra la línea **Almacenamiento actual** con la ubicación efectiva
 
 ### Pestaña Instructivo
 
-Se organiza con un **menú lateral de navegación por anclas** (`.instructivo-layout` / `.instructivo-nav`) que lleva a cada sección (`#inst-requisitos`, `#inst-app`, `#inst-usuario`, `#inst-token`, `#inst-ids`, `#inst-cargar`, `#inst-errores`), con etiquetas `.badge` por paso. El contenido va en una sola columna a la derecha del menú (en móvil el menú pasa a horizontal).
+Se organiza con un **menú lateral de navegación por anclas** (`.instructivo-layout` / `.instructivo-nav`) que lleva a cada sección (`#inst-app`, `#inst-permisos`, `#inst-usuario`, `#inst-token`, `#inst-ids`, `#inst-cargar`, `#inst-errores`), con etiquetas `.badge` por paso. El contenido va en una sola columna a la derecha del menú (en móvil el menú pasa a horizontal).
 
 Resumen guiado por `Instructivo-Meta-Graph-API.md`:
 
-1. **Requisitos y app**: Página de Facebook, Instagram profesional vinculada, portafolio comercial de Business Manager; crear app tipo Negocio y agregar los casos de uso *Administrar todos los aspectos de tu página* y *API de Instagram*; permisos recomendados por red; rol **Evaluador de Instagram**.
-2. **Usuario del sistema y token**: crear el usuario del sistema (rol Empleado), asignarle Página, cuenta de Instagram y app con **Control total**; **Generar token** con caducidad **Nunca** y permisos de Página e Instagram; verificar en el depurador (`System User`, `Válido`, `Caducidad: Nunca`).
-3. **Obtener los IDs**: consultas en el Explorador de Graph API (`me/businesses`, `{business-id}/owned_pages`, `{page-id}?fields=instagram_business_account`).
-4. **Cargar en Autopub y errores comunes**: pegar IDs/tokens → Guardar credenciales → Probar conexión; explicación de errores típicos (`No hay permisos disponibles`, `publish_actions deprecated`, `Session has expired`, cuenta de Instagram sin asignar).
+1. **Paso 1 — Crear la app**: requisitos previos (Página, Instagram profesional vinculada, portafolio comercial, Administrador) y creación de la app tipo Negocio en Meta for Developers, casos de uso y vinculación al portafolio.
+2. **Paso 2 — Permisos y roles**: permisos recomendados por red en *Casos de uso → Personalizar → Permisos* y rol **Evaluador de Instagram**.
+3. **Paso 3 — Usuario del sistema y activos**: crear el usuario del sistema (rol Empleado) y asignarle Página, cuenta de Instagram y app con **Control total**.
+4. **Paso 4 — Generar token**: **Generar token** con caducidad **Nunca** y permisos de Página e Instagram; verificar en el depurador (`System User`, `Válido`, `Caducidad: Nunca`).
+5. **Paso 5 — Obtener los IDs**: consultas en el Explorador de Graph API (`me/businesses`, `{business-id}/owned_pages`, `{page-id}?fields=instagram_business_account`).
+6. **Paso 6 — Cargar en Autopub** y **Errores comunes**: pegar IDs/tokens → Guardar credenciales → Probar conexión; explicación de errores típicos (`No hay permisos disponibles`, `publish_actions deprecated`, `Session has expired`, cuenta de Instagram sin asignar).
 
 ### Notas técnicas
 

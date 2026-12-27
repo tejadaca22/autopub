@@ -263,8 +263,8 @@ ui_start(
 
             <div class="instructivo-layout">
                 <nav class="instructivo-nav" aria-label="Secciones del instructivo">
-                    <a href="#inst-requisitos">Requisitos</a>
-                    <a href="#inst-app">App y permisos</a>
+                    <a href="#inst-app">Crear la app</a>
+                    <a href="#inst-permisos">Permisos y roles</a>
                     <a href="#inst-usuario">Usuario del sistema</a>
                     <a href="#inst-token">Generar token</a>
                     <a href="#inst-ids">Obtener IDs</a>
@@ -273,26 +273,33 @@ ui_start(
                 </nav>
 
                 <div class="instructivo-content">
-                    <section id="inst-requisitos">
-                        <h3><span class="badge extraido">Requisitos</span> Antes de empezar</h3>
+                    <section id="inst-app">
+                        <h3><span class="badge revisado">Paso 1</span> Crear la app</h3>
+                        <p><strong>Requisitos previos:</strong></p>
                         <ul>
                             <li>Una <strong>Página de Facebook</strong>.</li>
                             <li>Una cuenta de <strong>Instagram profesional</strong> (Business o Creator) vinculada a esa Página.</li>
-                            <li>Un <strong>portafolio comercial</strong> de Meta (Business Manager) con la Página, la cuenta de Instagram y la app.</li>
+                            <li>Un <strong>portafolio comercial</strong> de Meta (Business Manager) con la Página y la cuenta de Instagram.</li>
                             <li>Una cuenta de Facebook con rol de <strong>Administrador</strong> en la Página y en el portafolio.</li>
                         </ul>
-                    </section>
-
-                    <section id="inst-app">
-                        <h3><span class="badge revisado">Paso 1</span> App, casos de uso y permisos</h3>
                         <ol>
-                            <li>Crear la app en <a href="https://developers.facebook.com/" target="_blank" rel="noopener">developers.facebook.com</a> (tipo <strong>Negocio</strong>).</li>
-                            <li>Agregar los casos de uso:
+                            <li>Entrar a <a href="https://developers.facebook.com/" target="_blank" rel="noopener">developers.facebook.com</a> → <strong>Mis apps → Crear app</strong>.</li>
+                            <li>Tipo de app: <strong>Negocio</strong>.</li>
+                            <li>Asociar la app al <strong>portafolio comercial</strong> cuando lo pida.</li>
+                            <li>En <strong>Casos de uso</strong> agregar:
                                 <ul>
                                     <li><strong>Administrar todos los aspectos de tu página</strong></li>
                                     <li><strong>API de Instagram</strong> (inicio de sesión unificado)</li>
                                 </ul>
                             </li>
+                            <li>Anotar el <strong>App ID</strong> (Ajustes → Básico).</li>
+                            <li>Verificar que la app quede vinculada al <strong>portafolio comercial</strong> (Business Manager → Configuración → Cuentas → Apps).</li>
+                        </ol>
+                    </section>
+
+                    <section id="inst-permisos">
+                        <h3><span class="badge revisado">Paso 2</span> Permisos y roles</h3>
+                        <ol>
                             <li>En <strong>Casos de uso → Personalizar → Permisos</strong>, agregar y dejar <em>Listo para la prueba</em>:
                                 <ul>
                                     <li>Facebook: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>business_management</code></li>
@@ -304,7 +311,7 @@ ui_start(
                     </section>
 
                     <section id="inst-usuario">
-                        <h3><span class="badge revisado">Paso 2</span> Usuario del sistema y activos</h3>
+                        <h3><span class="badge revisado">Paso 3</span> Usuario del sistema y activos</h3>
                         <ol>
                             <li>Ir a <a href="https://business.facebook.com/settings" target="_blank" rel="noopener">business.facebook.com/settings</a> → <strong>Usuarios → Usuarios del sistema</strong> → <strong>Agregar</strong> (rol Empleado).</li>
                             <li>Seleccionar el usuario → <strong>Asignar activos</strong> y asignar con <strong>Control total</strong>:
@@ -319,18 +326,18 @@ ui_start(
                     </section>
 
                     <section id="inst-token">
-                        <h3><span class="badge revisado">Paso 3</span> Generar el token permanente</h3>
+                        <h3><span class="badge revisado">Paso 4</span> Generar el token permanente</h3>
                         <ol>
                             <li>En <strong>Usuarios del sistema</strong>, seleccionar el usuario → <strong>Generar token</strong>.</li>
                             <li>Elegir la app y caducidad <strong>Nunca</strong>.</li>
-                            <li>Marcar los permisos de Página e Instagram del Paso 1.</li>
+                            <li>Marcar los permisos de Página e Instagram del Paso 2.</li>
                             <li>Pulsar <strong>Generar token</strong> y copiarlo en el momento (Meta lo muestra una sola vez).</li>
                             <li>Verificarlo en <a href="https://developers.facebook.com/tools/debug/accesstoken/" target="_blank" rel="noopener">el depurador</a>: <strong>System User</strong>, <strong>Válido</strong>, <strong>Caducidad: Nunca</strong>.</li>
                         </ol>
                     </section>
 
                     <section id="inst-ids">
-                        <h3><span class="badge extraido">Paso 4</span> Obtener los IDs</h3>
+                        <h3><span class="badge extraido">Paso 5</span> Obtener los IDs</h3>
                         <p>En el <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Explorador de Graph API</a> (método GET, consulta solo con la ruta):</p>
                         <ul>
                             <li><code>me/businesses?fields=id,name</code> → ID del portafolio.</li>
@@ -341,7 +348,7 @@ ui_start(
                     </section>
 
                     <section id="inst-cargar">
-                        <h3><span class="badge publicado">Paso 5</span> Cargar en Autopub</h3>
+                        <h3><span class="badge publicado">Paso 6</span> Cargar en Autopub</h3>
                         <ol>
                             <li>Pegar los IDs y tokens en las pestañas <strong>Facebook</strong> e <strong>Instagram</strong>.</li>
                             <li>Pulsar <strong>Guardar credenciales</strong> y luego <strong>Probar conexión</strong>.</li>
