@@ -431,6 +431,30 @@ ui_start(
             </section>
 
             <section>
+                <h3>Cuenta de usuario</h3>
+                <p class="hint">28/12/2026 · Bloque de cuenta en el menú lateral y páginas de acceso.</p>
+                <ul>
+                    <li>El pie del menú lateral muestra la cuenta conectada en una columna y tres filas: <strong>nombre completo</strong>, <strong>email</strong> y <strong>Salir</strong> en rojo (POST a <code>logout.php</code> con token CSRF).</li>
+                    <li><strong>login.php</strong>: ingreso con email y contraseña. Si no existe ningún usuario, crea la cuenta de administrador inicial una sola vez.</li>
+                    <li><strong>crear-cuenta.php</strong>: solo visual, con el formulario deshabilitado; todavía no crea usuarios.</li>
+                    <li><strong>recuperar.php</strong>: envía por SMTP un enlace de un solo uso al email registrado (vence en 60 minutos) y permite definir una nueva contraseña.</li>
+                    <li>La sesión vence a las 12 horas de inactividad y se invalida al cambiar la contraseña. El primer administrador se crea desde <strong>login.php</strong>.</li>
+                </ul>
+            </section>
+
+            <section>
+                <h3>Editor de ofertas y listado</h3>
+                <p class="hint">28/12/2026 · Ajustes de interfaz en <code>index.php</code> y <code>editar.php</code>.</p>
+                <ul>
+                    <li><strong>index.php</strong>: se eliminó el botón <strong>Ver</strong> de la columna Acciones; la fila de la oferta sigue abriendo la gestión al hacer clic.</li>
+                    <li><strong>editar.php</strong>: en todos los canales los botones (Generar otro texto con IA, Guardar cambios, Publicar, Ver ↗) quedaron al final del panel y la barra <code>.toolbar</code> ahora es transparente, sin fondo ni borde.</li>
+                    <li><strong>editar.php</strong>: los campos de Blog, Facebook, Instagram, LinkedIn e Historias se distribuyen en dos columnas (texto/metadatos a la izquierda e imagen a la derecha).</li>
+                    <li><strong>editar.php</strong> (Blog): <strong>Bloque de código HTML</strong> y <strong>Vista previa HTML</strong> tienen la misma altura fija (<code>460px</code>, con scroll en la vista previa).</li>
+                    <li><strong>editar.php</strong>: al guardar, generar o publicar se conserva la pestaña activa (por ejemplo Facebook) mediante el campo <code>tab_activo</code> y <code>?tab=…</code> en la URL.</li>
+                </ul>
+            </section>
+
+            <section>
                 <h3>Editor de ofertas y LinkedIn</h3>
                 <ul>
                     <li>Restaurado el botón <strong>Marcar como publicada</strong> en la pestaña LinkedIn para piezas enviadas a Make; si la pieza ya está publicada muestra <strong>Publicada ✓</strong>.</li>

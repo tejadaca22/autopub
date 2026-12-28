@@ -31,7 +31,7 @@ Todas las pantallas comparten el **sistema visual Autopub** (`assets/app.css`, t
 - Los valores se guardan en la tabla `configuracion` (se crea sola con `ajustes_tabla_asegurar()`) y tienen prioridad sobre las variables del `.env`.
 - Los tokens y claves se muestran siempre **enmascarados** (nunca completos en el HTML).
 - Mensajes flash por GET (`?msg=guardado`, `?msg=sin_cambios`) y `logEvent()` para registrar cambios.
-- **Menú Administración**: A1 Prompts de IA · A2 APIs de IA · A3 Webhook · A4 Meta · A5 SMTP · A6 General. El pie del rail muestra el usuario conectado (nombre + email), el botón **Salir** (logout por POST con CSRF), el estado del sistema y el host de `BLOG_URL`.
+- **Menú Administración**: A1 Prompts de IA · A2 APIs de IA · A3 Webhook · A4 Meta · A5 SMTP · A6 General. El pie del rail muestra la cuenta conectada en una columna y tres filas (**nombre**, **email** y **Salir** en rojo; logout por POST con CSRF), además del estado del sistema y el host de `BLOG_URL`.
 
 ---
 
@@ -259,7 +259,7 @@ Panel único (sin pestañas), 2 columnas × 4 filas:
 | **Blog** | `blog_url` (URL del blog, se normaliza con `/` final) y `blog_feed_url` (feed Atom) |
 | **Sistema** | `hosting_url` (si está vacío se detecta del request), `openrouter_model_texto`, `openrouter_model_vision`, `openrouter_base_url`, `meta_api_version` (`v20.0`) + datos de la base en modo lectura |
 | **Migración** | Ruta del `.env` detectado, variables pendientes de importar (solo nombres) y botón **Importar del .env** |
-| **Novedades** | Registro de cambios recientes: login/seguridad, optimización OpenRouter, configuración y editor/LinkedIn |
+| **Novedades** | Registro de cambios recientes: login/seguridad, cuenta de usuario, optimización OpenRouter, configuración, editor y LinkedIn |
 
 ### Comportamiento
 
@@ -311,6 +311,16 @@ El panel y todas las páginas internas requieren sesión iniciada. La autenticac
   - `password_resets`: `id`, `usuario_id` (FK a `usuarios` con `ON DELETE CASCADE`), `token_hash` (único), `expira_en`, `usado_en`, `creado_en`.
 - Si se necesita desactivar un acceso: `UPDATE usuarios SET activo = 0 WHERE email = '…'` en phpMyAdmin. Para forzar el cierre de sesiones: `UPDATE usuarios SET session_version = session_version + 1 WHERE id = …`.
 
+### Cuenta de usuario en el menú lateral
+
+El pie del rail (`.rail-foot` en `clases/Ui.php`) muestra el bloque `.rail-user` cuando hay sesión iniciada. Desde el 28/12/2026 se organiza en **una columna y tres filas**:
+
+1. **Nombre** del usuario (`.rail-user-name`; si no tiene nombre cargado muestra el email). Ya no se corta con puntos suspensivos: el texto completo puede envolver en varias líneas.
+2. **Email** (`.rail-user-mail`), en tipografía monoespaciada.
+3. **Salir** (`.rail-logout`), texto en rojo (`var(--red)`) que envía un POST con token CSRF a `logout.php`.
+
+El formulario de la cuenta (`.rail-logout-form`) ocupa el ancho disponible y `logout.php` cierra la sesión y redirige a `login.php?msg=sesion_finalizada`. En pantallas angostas (≤ 900 px) el pie del rail se oculta junto con la navegación, como el resto de `.rail-foot`.
+
 ### Qué queda protegido y qué es público
 
 - **Requieren sesión** (redirigen a `login.php`): `index.php`, `subir.php`, `editar.php`, `generar.php`, `vista-previa.php`, `publicar.php`, `descargar.php` y todas las `admin-*.php`.
@@ -356,13 +366,14 @@ En `assets/app.css`:
 - `.ph-chips--row .ph-chip`: sin salto de línea y sin encogerse.
 - `.prompt-box`: altura fija 420 px (`height`/`min-height`/`max-height`) con `overflow: auto`, usada en el textarea y en la vista previa.
 - `.instructivo-content` (dentro de `.instructivo-layout`): `h4` de subtítulo, tablas de permisos/activos/IDs/errores con cabecera monoespaciada, hover en filas, `code` con fondo y `pre` con scroll horizontal para curl/PHP; media query para tablas en móvil.
-- **Acceso**: `.auth-body`, `.auth-shell`, `.auth-brand`, `.auth-main`, `.auth-card`, `.auth-form`, `.auth-submit`, `.auth-links`, `.auth-notice`, `.auth-form--locked` (formulario deshabilitado de Crear cuenta) y bloque de usuario en el rail (`.rail-user`, `.rail-logout`).
+- **Acceso**: `.auth-body`, `.auth-shell`, `.auth-brand`, `.auth-main`, `.auth-card`, `.auth-form`, `.auth-submit`, `.auth-links`, `.auth-notice`, `.auth-form--locked` (formulario deshabilitado de Crear cuenta) y bloque de usuario en el rail (`.rail-user` en columna, `.rail-user-name`, `.rail-user-mail`, `.rail-logout` en rojo).
 - **Novedades**: `.novedades` (tarjetas de secciones con títulos, listas y `code`).
+- **Editor de ofertas**: `.tab-panels .tab-panel .toolbar` sin fondo ni borde y con margen superior (botones al final del panel); `.blog-layout` / `.red-layout` en dos columnas (texto a la izquierda, imagen a la derecha; una columna en ≤ 860 px); `.blog-meta`; `.editor-grid` con `.code-area` y `.editor-preview` de altura fija e igual (`460px`, `340px` en móvil) y scroll en la vista previa.
 
 En `clases/Ui.php`:
 
 - `ui_start()` omite `<p class="eyebrow">` si el texto está vacío.
-- El pie del rail muestra el usuario autenticado (`auth_usuario_actual()`) con botón **Salir** por POST a `logout.php` + CSRF.
+- El pie del rail muestra el usuario autenticado (`auth_usuario_actual()`) en una columna con tres filas: nombre, email y botón **Salir** en rojo por POST a `logout.php` + CSRF.
 - `ajustes_ubicacion($origen, $claveBd, $claveEnv)`: devuelve la ubicación efectiva de un valor (`phpMyAdmin · tabla configuracion (clave)`, `archivo .env (VARIABLE)`, `token de Página (respaldo)` o `Sin configurar`).
 
 ---
@@ -379,7 +390,9 @@ En `clases/Ui.php`:
 - `clases/Ajustes.php` (helpers `ajustes_meta_*()`, `ajustes_probar_api_texto()`, `ajustes_prompt_*()`, `ajustes_webhook_*()`, `ajustes_smtp_probar()`, `ajustes_origen_config()`, `ajustes_importar_env()`)
 - `clases/Auth.php` (sesión, login, CSRF, recuperación de contraseña y layout de páginas de acceso)
 - `login.php`, `crear-cuenta.php`, `recuperar.php`, `logout.php`
-- `clases/Ui.php` (shell, navegación de Administración, usuario conectado y componentes)
+- `clases/Ui.php` (shell, navegación de Administración, bloque de cuenta conectada y componentes)
+- `index.php` (listado de ofertas; columna Acciones sin botón **Ver**, la fila abre la gestión)
+- `editar.php` (pestañas de la oferta, pestaña activa persistente y paneles en dos columnas)
 - `clases/OpenRouterClient.php` (parser tolerante `decodificarJsonIa()`)
 - `assets/app.css` (sistema visual, clases de prompts, instructivo, acceso y novedades)
 - `gitignore/database.sql` (incluye `usuarios` y `password_resets`)

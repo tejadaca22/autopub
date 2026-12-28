@@ -96,10 +96,8 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
             <?php $usuarioActual = auth_usuario_actual(); ?>
             <?php if ($usuarioActual !== null): ?>
                 <div class="rail-user">
-                    <div class="rail-user-info">
-                        <span class="rail-user-name"><?= h($usuarioActual['nombre'] !== '' ? $usuarioActual['nombre'] : $usuarioActual['email']) ?></span>
-                        <span class="rail-user-mail"><?= h($usuarioActual['email']) ?></span>
-                    </div>
+                    <span class="rail-user-name"><?= h($usuarioActual['nombre'] !== '' ? $usuarioActual['nombre'] : $usuarioActual['email']) ?></span>
+                    <span class="rail-user-mail"><?= h($usuarioActual['email']) ?></span>
                     <form class="rail-logout-form" method="post" action="logout.php">
                         <?= auth_csrf_campo() ?>
                         <button type="submit" class="rail-logout" title="Cerrar sesión">Salir</button>

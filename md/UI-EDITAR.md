@@ -185,3 +185,22 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 ### Mensajes actualizados
 
 - `clases/Mailer.php`, `clases/MakeClient.php` y `publicar.php` ahora indican **Administración → SMTP / Webhook** en lugar de `.env`.
+
+## Cambios de UI (28/12/2026)
+
+### Cuenta de usuario en el menú lateral (`clases/Ui.php` + `assets/app.css`)
+
+- El bloque `.rail-user` pasó a **1 columna y 3 filas**: nombre completo (sin cortar con puntos suspensivos), email y botón **Salir** en rojo (`.rail-logout`) que envía POST con CSRF a `logout.php`.
+- Páginas de acceso: `login.php` (ingreso y configuración inicial del primer administrador), `crear-cuenta.php` (solo visual, deshabilitada), `recuperar.php` (envío de enlace por SMTP y nueva contraseña) y `logout.php`.
+
+### index.php
+
+- Eliminado el botón **Ver** de la columna Acciones; la fila de la oferta sigue abriendo `editar.php` al hacer clic.
+
+### editar.php
+
+- Todos los botones de cada canal (**Generar otro texto con IA**, **Guardar cambios**, **Publicar**, **Ver ↗**, etc.) están al final del panel.
+- La barra `.toolbar` es transparente: sin fondo, borde ni padding.
+- **Blog**: metadatos (título SEO, resumen SEO, etiquetas) en una columna y portada en la otra; **Bloque de código HTML** y **Vista previa HTML** tienen la misma altura fija (460 px; 340 px en móvil) y la vista previa hace scroll.
+- **Redes e historias**: descripción/copy e imagen en dos columnas (en historias la imagen es más angosta); en móvil pasan a una columna.
+- La pestaña activa se conserva al guardar, generar o publicar: campo oculto `tab_activo`, clases `active` calculadas en PHP y sincronización de `?tab=...` en la URL desde JavaScript.

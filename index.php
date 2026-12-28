@@ -305,7 +305,6 @@ ui_start(
                                 </td>
                                 <td>
                                     <div class="row-actions">
-                                        <a href="editar.php?oferta_id=<?= h($r['id']) ?>" class="btn btn-sm">Ver</a>
                                         <button type="button" class="btn btn-sm btn-danger btn-row-del" data-eliminar="<?= h($r['id']) ?>">Eliminar</button>
                                     </div>
                                 </td>

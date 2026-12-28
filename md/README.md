@@ -73,9 +73,9 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 ## Flujo de trabajo completo
 
 1. **Subir foto + fuente** (`subir.php`) → formulario único: **Oferta de trabajo** (JPG/PNG/WEBP, obligatoria), **Recurso de imagen para portada** (opcional, misma fila en 2 columnas) y **Fuente** (obligatoria) → OpenRouter Vision extrae los datos → se guarda en MySQL (`ofertas_laborales`, estado `extraido`) → redirige a `editar.php?oferta_id=<id>`.
-2. **Gestionar oferta** (`editar.php`) → pestañas sticky **Oferta laboral, Blog, Facebook, Historia de Facebook, Instagram, Historia de Instagram y LinkedIn** (los campos obligatorios se marcan con `(*)` rojo; los opcionales no llevan etiqueta). Todos los campos generados son editables y se guardan al usar **Guardar datos**, **Publicar** o **Reintentar obtener URL** (no se pisan al volver a generar con IA).
+2. **Gestionar oferta** (`editar.php`) → pestañas sticky **Oferta laboral, Blog, Facebook, Historia de Facebook, Instagram, Historia de Instagram y LinkedIn**; los paneles de canales usan dos columnas y los botones quedan al final, y al guardar se mantiene la pestaña activa (los campos obligatorios se marcan con `(*)` rojo; los opcionales no llevan etiqueta). Todos los campos generados son editables y se guardan al usar **Guardar datos**, **Publicar** o **Reintentar obtener URL** (no se pisan al volver a generar con IA).
 3. **Generar por canal** → cada sección tiene su botón **Generar texto con IA** (toma como base los datos de la oferta):
-   - Blog: imagen de portada arriba de Título SEO; luego resumen SEO, etiquetas y el bloque de código HTML y vista previa HTML en dos columnas.
+   - Blog: metadatos (título SEO, resumen SEO, etiquetas) en una columna y portada en la otra; debajo, bloque de código HTML y vista previa HTML en dos columnas de igual altura.
    - Redes: descripción/copy (con enlace al blog, sin contacto ni postulación) e imagen de la plataforma.
 4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
 5. **Publicar en redes** → botón **"Publicar"** en cada pestaña: Facebook e Instagram (feed e historias) publican directo por Meta Graph API y marcan la pieza como publicada; **LinkedIn** sigue con Make. Cuando hay URL pública guardada (`url_publicada`), aparece **"Ver ↗"** para abrir la publicación y en la cabecera se muestran los accesos **Blog / FB / IG / LI**. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
@@ -415,7 +415,7 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 - ✅ Recuperación de contraseña: token aleatorio de 64 hex guardado como hash SHA-256 en `password_resets`, vence a los 60 minutos, un solo uso, reenvío limitado a 45 s, email HTML enviado por `Mailer` con el SMTP de **Administración → SMTP**. La respuesta no revela si el email existe.
 - ✅ Tablas nuevas `usuarios` y `password_resets` en `gitignore/database.sql` (también se crean solas con `auth_tabla_asegurar()`).
 - ✅ Protección aplicada a `index.php`, `subir.php`, `editar.php`, `generar.php`, `vista-previa.php`, `publicar.php`, `descargar.php` y `admin-*.php`; endpoints JSON (`publicar-feed.php`, `publicar-historia.php`, `webhook-make.php`) responden `401` sin sesión; `cron.php` funciona por CLI y por web pide sesión.
-- ✅ Rail lateral: muestra nombre/email del usuario conectado y botón **Salir**.
+- ✅ Rail lateral: bloque de cuenta en **1 columna y 3 filas** (nombre completo, email y **Salir** en rojo; POST con CSRF a `logout.php`). Ya no se corta el nombre con puntos suspensivos.
 - ✅ CSS de acceso en `assets/app.css` (`.auth-*`, `.rail-user`, `.rail-logout`).
 - ✅ `.gitignore` raíz ignora `00 - BACKUPS/` y `.env`; `.htaccess` bloquea también `00 - BACKUPS/`.
 
@@ -427,6 +427,10 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 - ✅ `md/ADMIN-PANEL.md`: nuevas secciones **Acceso y seguridad (login)**, **Optimización OpenRouter** y **Nota de seguridad** actualizada.
 - ✅ **Administración → General → Novedades** (`admin-general.php?tab=novedades`): registro visible de estos cambios dentro del panel.
 - ✅ `editar.php` (commit `9dd55a3`): botón **Marcar como publicada** restaurado en la pestaña LinkedIn para piezas `enviado_make`; muestra **Publicada ✓** si ya está publicada.
+- ✅ `index.php`: se eliminó el botón **Ver** de la columna Acciones; la fila completa sigue abriendo `editar.php`.
+- ✅ `editar.php`: en todos los canales los botones (**Generar otro texto con IA**, **Guardar cambios**, **Publicar**, **Ver ↗**) quedaron al final del panel; `.toolbar` ahora es transparente (sin fondo ni borde).
+- ✅ `editar.php` (Blog): **Bloque de código HTML** y **Vista previa HTML** tienen la misma altura fija (`460px`; `340px` en móvil) y la vista previa hace scroll.
+- ✅ `editar.php`: Blog, Facebook, Instagram, LinkedIn e Historias se muestran en dos columnas (texto/metadatos + imagen) y la pestaña activa se conserva al guardar, generar o publicar (`tab_activo` + `?tab=…`).
 - ✅ `md/README.md`: estructura, instalación (primer acceso), seguridad, solución de problemas y este registro actualizados.
 
 ---

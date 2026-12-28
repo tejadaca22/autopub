@@ -174,6 +174,30 @@ $tabsRedes = [
     'linkedin'           => 'LinkedIn',
 ];
 
+// Pestaña activa: se conserva al guardar/generar/publicar (POST) y al recargar con ?tab=...
+$tabsValidas = array_merge(['datos', 'blog'], array_keys($tabsRedes));
+$tabActivo = 'datos';
+$tabSolicitada = $_SERVER['REQUEST_METHOD'] === 'POST'
+    ? (string)($_POST['tab_activo'] ?? '')
+    : (string)($_GET['tab'] ?? '');
+if (!in_array($tabSolicitada, $tabsValidas, true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Respaldo por si el navegador no envió el campo oculto: deducir la pestaña desde la acción.
+    $accionTab = (string)($_POST['accion'] ?? '');
+    if (in_array($accionTab, ['generar_blog', 'generar_todo', 'publicar_blog', 'reintentar_url'], true)) {
+        $tabSolicitada = 'blog';
+    } else {
+        foreach (array_keys($tabsRedes) as $redTab) {
+            if ($accionTab !== '' && str_ends_with($accionTab, '_' . $redTab)) {
+                $tabSolicitada = $redTab;
+                break;
+            }
+        }
+    }
+}
+if (in_array($tabSolicitada, $tabsValidas, true)) {
+    $tabActivo = $tabSolicitada;
+}
+
 $pdo = null;
 $oferta = null;
 $publicacion = null;
@@ -981,20 +1005,21 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
 ?>
 <form method="POST" action="editar.php?oferta_id=<?= h($oferta['id']) ?>" id="oferta-form">
     <input type="hidden" name="oferta_id" value="<?= h($oferta['id']) ?>">
+    <input type="hidden" name="tab_activo" id="tab_activo" value="<?= h($tabActivo) ?>">
 
     <div class="tabs-wrap">
         <nav class="tabs" role="tablist" aria-label="Secciones de la oferta">
-            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="datos">Oferta laboral</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="blog">Blog</button>
+            <button class="tab-btn<?= $tabActivo === 'datos' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabActivo === 'datos' ? 'true' : 'false' ?>" data-tab="datos">Oferta laboral</button>
+            <button class="tab-btn<?= $tabActivo === 'blog' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabActivo === 'blog' ? 'true' : 'false' ?>" data-tab="blog">Blog</button>
             <?php foreach ($tabsRedes as $tabId => $tabLabel): ?>
-                <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="<?= h($tabId) ?>"><?= h($tabLabel) ?></button>
+                <button class="tab-btn<?= $tabActivo === $tabId ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabActivo === $tabId ? 'true' : 'false' ?>" data-tab="<?= h($tabId) ?>"><?= h($tabLabel) ?></button>
             <?php endforeach; ?>
         </nav>
     </div>
 
         <div class="tab-panels">
             <!-- ================= DATOS DE LA OFERTA (incluye imagen original) ================= -->
-            <div class="tab-panel active" id="panel-datos">
+            <div class="tab-panel<?= $tabActivo === 'datos' ? ' active' : '' ?>" id="panel-datos">
                 <div class="panel-head">
                     <h2 class="panel-title">Datos crudos de la oferta</h2>
                     <span class="panel-meta">Revisión humana</span>
@@ -1097,11 +1122,73 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
             </div>
 
             <!-- ================= ARTÍCULO PARA EL BLOG ================= -->
-            <div class="tab-panel" id="panel-blog">
+            <div class="tab-panel<?= $tabActivo === 'blog' ? ' active' : '' ?>" id="panel-blog">
                 <div class="panel-head">
                     <h2 class="panel-title">Artículo para el blog</h2>
                     <span class="panel-meta">Blogger · SEO</span>
                 </div>
+
+                    <?php if (!empty($oferta['url_blog'])): ?>
+                        <div class="alert success">
+                            <div>
+                                <strong>Publicado en Blogger.</strong><br>
+                                URL: <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener"><?= h($oferta['url_blog']) ?></a>
+                            </div>
+                        </div>
+                    <?php elseif ($blogEnviado): ?>
+                        <div class="alert success">
+                            <div>
+                                <strong>Artículo enviado a Blogger.</strong><br>
+                                La URL pública todavía no aparece en el feed del blog. Probá «Reintentar obtener URL» en unos segundos.
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($publicacion): ?>
+                        <div class="blog-layout">
+                            <div class="blog-meta">
+                                <div class="field">
+                                    <label class="label" for="titulo_seo">Título SEO</label>
+                                    <input class="input" type="text" id="titulo_seo" name="titulo_seo" value="<?= h($publicacion['titulo'] ?? '') ?>">
+                                </div>
+                                <div class="field">
+                                    <label class="label" for="resumen_seo">Resumen SEO</label>
+                                    <textarea id="resumen_seo" name="resumen_seo" rows="4"><?= h($publicacion['resumen_seo'] ?? '') ?></textarea>
+                                </div>
+                                <div class="field">
+                                    <label class="label" for="etiquetas">Etiquetas</label>
+                                    <input class="input" type="text" id="etiquetas" name="etiquetas" value="<?= h($publicacion['etiquetas'] ?? '') ?>">
+                                </div>
+                            </div>
+                            <div class="field blog-media">
+                                <span class="label">Imágenes generadas</span>
+                                <div class="media-grid media-grid--single">
+                                    <figure class="media-card">
+                                        <div class="img-frame">
+                                            <?php if ($portadaExiste): ?>
+                                                <img src="<?= h(editar_url_archivo($portadaRuta)) ?>?v=<?= filemtime($portadaRuta) ?>" alt="Portada del blog" loading="lazy">
+                                            <?php else: ?>
+                                                <div class="media-empty">Sin generar</div>
+                                            <?php endif; ?>
+                                        </div>
+                                        <figcaption><span>Portada</span><span>Blog</span></figcaption>
+                                    </figure>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="editor-grid">
+                            <div class="field">
+                                <label class="label" for="contenido_html">Bloque de código HTML</label>
+                                <textarea class="code-area" id="contenido_html" name="contenido_html" rows="16"><?= h($publicacion['contenido_html'] ?? '') ?></textarea>
+                            </div>
+                            <div class="field">
+                                <span class="label">Vista previa HTML</span>
+                                <div class="prose editor-preview" id="preview_html"><?= $publicacion['contenido_html'] ?? '' ?></div>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar otro texto con IA».</p>
+                    <?php endif; ?>
 
                     <div class="toolbar">
                         <?php if (!$publicacion && !$blogBloqueado): ?>
@@ -1125,64 +1212,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                             <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener" class="btn btn-success">Ver ↗</a>
                         <?php endif; ?>
                     </div>
-
-                    <?php if (!empty($oferta['url_blog'])): ?>
-                        <div class="alert success">
-                            <div>
-                                <strong>Publicado en Blogger.</strong><br>
-                                URL: <a href="<?= h($oferta['url_blog']) ?>" target="_blank" rel="noopener"><?= h($oferta['url_blog']) ?></a>
-                            </div>
-                        </div>
-                    <?php elseif ($blogEnviado): ?>
-                        <div class="alert success">
-                            <div>
-                                <strong>Artículo enviado a Blogger.</strong><br>
-                                La URL pública todavía no aparece en el feed del blog. Probá «Reintentar obtener URL» en unos segundos.
-                            </div>
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if ($publicacion): ?>
-                        <div class="field">
-                            <span class="label">Imágenes generadas</span>
-                            <div class="media-grid media-grid--single">
-                                <figure class="media-card">
-                                    <div class="img-frame">
-                                        <?php if ($portadaExiste): ?>
-                                            <img src="<?= h(editar_url_archivo($portadaRuta)) ?>?v=<?= filemtime($portadaRuta) ?>" alt="Portada del blog" loading="lazy">
-                                        <?php else: ?>
-                                            <div class="media-empty">Sin generar</div>
-                                        <?php endif; ?>
-                                    </div>
-                                    <figcaption><span>Portada</span><span>Blog</span></figcaption>
-                                </figure>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <label class="label" for="titulo_seo">Título SEO</label>
-                            <input class="input" type="text" id="titulo_seo" name="titulo_seo" value="<?= h($publicacion['titulo'] ?? '') ?>">
-                        </div>
-                        <div class="field">
-                            <label class="label" for="resumen_seo">Resumen SEO</label>
-                            <textarea id="resumen_seo" name="resumen_seo" rows="3"><?= h($publicacion['resumen_seo'] ?? '') ?></textarea>
-                        </div>
-                        <div class="field">
-                            <label class="label" for="etiquetas">Etiquetas</label>
-                            <input class="input" type="text" id="etiquetas" name="etiquetas" value="<?= h($publicacion['etiquetas'] ?? '') ?>">
-                        </div>
-                        <div class="editor-grid">
-                            <div class="field">
-                                <label class="label" for="contenido_html">Bloque de código HTML</label>
-                                <textarea class="code-area" id="contenido_html" name="contenido_html" rows="16"><?= h($publicacion['contenido_html'] ?? '') ?></textarea>
-                            </div>
-                            <div class="field">
-                                <span class="label">Vista previa HTML</span>
-                                <div class="prose editor-preview" id="preview_html"><?= $publicacion['contenido_html'] ?? '' ?></div>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <p class="hint" style="margin-top:0;">Todavía no generaste el artículo. Presioná «Generar otro texto con IA».</p>
-                    <?php endif; ?>
                 </div>
 
             <!-- ================= REDES SOCIALES ================= -->
@@ -1201,11 +1230,35 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 $piezaEnviada = $estadoPieza === 'enviado_make';
                 $esMeta = in_array($red, ['facebook', 'instagram', 'facebook_historia', 'instagram_historia'], true);
                 ?>
-                <div class="tab-panel<?= $esHistoria ? ' tab-panel--historia' : '' ?>" id="panel-<?= h($red) ?>">
+                <div class="tab-panel<?= $esHistoria ? ' tab-panel--historia' : '' ?><?= $tabActivo === $red ? ' active' : '' ?>" id="panel-<?= h($red) ?>">
                     <div class="panel-head">
                         <h2 class="panel-title"><?= $esHistoria ? h($labelRed) : 'Artículo para ' . h($labelRed) ?></h2>
                         <span class="panel-meta"><?= h($labelRed) ?> · <?= h($estadoPieza) ?></span>
                     </div>
+
+                        <div class="red-layout">
+                            <div class="field">
+                                <label class="label" for="copia_<?= h($red) ?>"><?= $esHistoria ? 'Texto para la historia' : 'Descripción o copy' ?></label>
+                                <textarea id="copia_<?= h($red) ?>" name="copia_<?= h($red) ?>" rows="8" placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
+                            </div>
+
+                            <div class="field red-media">
+                                <span class="label">Imágenes generadas</span>
+                                <div class="media-grid media-grid--single">
+                                    <figure class="media-card">
+                                        <div class="img-frame">
+                                            <?php if ($imagenRedExiste): ?>
+                                                <img src="<?= h(editar_url_archivo($rutaImagenRed)) ?>?v=<?= filemtime($rutaImagenRed) ?>" alt="Imagen para <?= h($labelRed) ?>" loading="lazy">
+                                            <?php else: ?>
+                                                <div class="media-empty">Sin generar</div>
+                                            <?php endif; ?>
+                                        </div>
+                                        <figcaption><span><?= h($labelRed) ?></span><span><?= $esHistoria ? 'Historia' : 'Redes' ?></span></figcaption>
+                                    </figure>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="toolbar">
                             <button type="submit" name="accion" value="generar_<?= h($red) ?>" class="btn">Generar otro texto con IA</button>
 
@@ -1247,27 +1300,6 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                 <?php endif; ?>
                             <?php endif; ?>
                         </div>
-
-                        <div class="field">
-                            <label class="label" for="copia_<?= h($red) ?>"><?= $esHistoria ? 'Texto para la historia' : 'Descripción o copy' ?></label>
-                            <textarea id="copia_<?= h($red) ?>" name="copia_<?= h($red) ?>" rows="6" placeholder="Generá el texto con IA para ver la descripción o copy."><?= h($textoCopia) ?></textarea>
-                        </div>
-
-                        <div class="field" style="margin-bottom:0;">
-                            <span class="label">Imágenes generadas</span>
-                            <div class="media-grid media-grid--single">
-                                <figure class="media-card">
-                                    <div class="img-frame">
-                                        <?php if ($imagenRedExiste): ?>
-                                            <img src="<?= h(editar_url_archivo($rutaImagenRed)) ?>?v=<?= filemtime($rutaImagenRed) ?>" alt="Imagen para <?= h($labelRed) ?>" loading="lazy">
-                                        <?php else: ?>
-                                            <div class="media-empty">Sin generar</div>
-                                        <?php endif; ?>
-                                    </div>
-                                    <figcaption><span><?= h($labelRed) ?></span><span><?= $esHistoria ? 'Historia' : 'Redes' ?></span></figcaption>
-                                </figure>
-                            </div>
-                        </div>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -1280,6 +1312,8 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
     var panels = document.querySelectorAll('.tab-panel');
     if (!tabs.length || !panels.length) return;
 
+    var tabInput = document.getElementById('tab_activo');
+
     function showTab(tabId) {
         tabs.forEach(function (t) {
             var active = t.getAttribute('data-tab') === tabId;
@@ -1290,6 +1324,27 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
             var active = p.getAttribute('id') === 'panel-' + tabId;
             p.classList.toggle('active', active);
         });
+        if (tabInput) tabInput.value = tabId;
+        try {
+            var url = new URL(window.location.href);
+            url.searchParams.set('tab', tabId);
+            window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+    }
+
+    if (tabInput) {
+        var tabInicial = document.querySelector('.tab-btn.active');
+        if (tabInicial) {
+            var tabIdInicial = tabInicial.getAttribute('data-tab');
+            tabInput.value = tabIdInicial;
+            try {
+                var urlInicial = new URL(window.location.href);
+                if (urlInicial.searchParams.get('tab') !== tabIdInicial) {
+                    urlInicial.searchParams.set('tab', tabIdInicial);
+                    window.history.replaceState({}, '', urlInicial.toString());
+                }
+            } catch (e) {}
+        }
     }
 
     tabs.forEach(function (btn) {
