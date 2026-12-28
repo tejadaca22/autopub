@@ -5,6 +5,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/Auth.php';
+
 function h(mixed $valor): string
 {
     return htmlspecialchars((string)$valor, ENT_QUOTES, 'UTF-8');
@@ -85,6 +87,19 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
         </nav>
 
         <div class="rail-foot">
+            <?php $usuarioActual = auth_usuario_actual(); ?>
+            <?php if ($usuarioActual !== null): ?>
+                <div class="rail-user">
+                    <div class="rail-user-info">
+                        <span class="rail-user-name"><?= h($usuarioActual['nombre'] !== '' ? $usuarioActual['nombre'] : $usuarioActual['email']) ?></span>
+                        <span class="rail-user-mail"><?= h($usuarioActual['email']) ?></span>
+                    </div>
+                    <form class="rail-logout-form" method="post" action="logout.php">
+                        <?= auth_csrf_campo() ?>
+                        <button type="submit" class="rail-logout" title="Cerrar sesión">Salir</button>
+                    </form>
+                </div>
+            <?php endif; ?>
             <span class="status"><span class="status-dot" aria-hidden="true"></span>Sistema operativo</span>
             <span><?= h($blogHost) ?></span>
         </div>

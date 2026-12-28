@@ -7,6 +7,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/Auth.php';
+auth_requerir_login();
 require_once __DIR__ . '/clases/OpenRouterClient.php';
 require_once __DIR__ . '/clases/ImageComposer.php';
 require_once __DIR__ . '/clases/Ui.php';

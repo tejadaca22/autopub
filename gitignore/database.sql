@@ -97,6 +97,44 @@ CREATE TABLE IF NOT EXISTS `configuracion` (
     PRIMARY KEY (`clave`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -----------------------------------------------------
+-- Tabla: usuarios
+-- Acceso al panel: login con email y contraseña (password_hash).
+-- La aplicación también la crea automáticamente si no existe.
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `usuarios` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `nombre` VARCHAR(120) NOT NULL DEFAULT '',
+    `email` VARCHAR(190) NOT NULL,
+    `password_hash` VARCHAR(255) NOT NULL,
+    `rol` ENUM('admin') NOT NULL DEFAULT 'admin',
+    `activo` TINYINT(1) NOT NULL DEFAULT 1,
+    `session_version` INT UNSIGNED NOT NULL DEFAULT 1,
+    `ultimo_acceso` TIMESTAMP NULL DEFAULT NULL,
+    `creado_en` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `actualizado_en` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_usuarios_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------
+-- Tabla: password_resets
+-- Tokens de un solo uso para recuperar la contraseña por email.
+-- Se guarda el hash SHA-256 del token, nunca el token en claro.
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `password_resets` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `usuario_id` INT UNSIGNED NOT NULL,
+    `token_hash` CHAR(64) NOT NULL,
+    `expira_en` DATETIME NOT NULL,
+    `usado_en` DATETIME NULL DEFAULT NULL,
+    `creado_en` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_password_resets_token` (`token_hash`),
+    KEY `idx_password_resets_usuario` (`usuario_id`),
+    CONSTRAINT `fk_password_resets_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================
 -- Fin del esquema
 -- ============================================

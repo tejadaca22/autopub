@@ -6,7 +6,8 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 
 ## Características principales
 
-- **Lectura por IA**: Sube una foto/flyer → OpenRouter (modelo de visión) extrae: puesto, localidad, descripción, tareas, requisitos, info extra y forma de postularse.
+- **Acceso protegido**: login obligatorio en todo el panel y en Administración, cierre de sesión, recuperación de contraseña por email (enlace de un solo uso) y página de registro solo visual (próximamente). Ver [Seguridad](#seguridad).
+- **Lectura por IA**: Sube una foto/flyer → OpenRouter (modelo de visión) extrae: puesto, localidad, descripción, tareas, requisitos, info extra y forma de postularse. El intérprete de respuestas tolera JSON con saltos de línea literales, texto alrededor, BOM, backticks o comas finales (ver [Optimización OpenRouter](#optimización-openrouter-la-ia-no-devolvió-json-válido)).
 - **Revisión humana**: Edita los datos antes de generar el contenido.
 - **Artículo SEO para Blogger**: Título, resumen, etiquetas y contenido HTML listo para publicar.
 - **Copias para redes**: Resumen + localidad + enlace al blog, **SIN** datos de postulación ni contacto (para llevar tráfico al blog monetizado).
@@ -31,18 +32,27 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 ├── vista-previa.php         # (Legacy) vista previa; la UI usa editar.php
 ├── publicar.php             # (Legacy) publicar en Blogger; la UI usa editar.php
 ├── descargar.php            # Descargar paquete ZIP por oferta (imágenes + CSV)
-├── publicar-feed.php        # Publicación directa en feed de Facebook/Instagram (Meta Graph API)
-├── publicar-historia.php    # Publicación directa de historias de Facebook/Instagram
-├── webhook-make.php         # Endpoint opcional para Make / n8n / otros
-├── cron.php                 # Tareas programadas (llamar desde Hostinger Cron Jobs)
+├── publicar-feed.php        # Publicación directa en feed de Facebook/Instagram (Meta Graph API) · requiere sesión (JSON)
+├── publicar-historia.php    # Publicación directa de historias de Facebook/Instagram · requiere sesión (JSON)
+├── webhook-make.php         # Endpoint opcional para Make / n8n / otros · requiere sesión (JSON)
+├── cron.php                 # Tareas programadas (CLI sin login; por web pide sesión)
 ├── config.php               # Configuración central (viene en el repo): lee .env (MySQL) y la tabla configuracion
+├── login.php                # Ingreso con email y contraseña (configuración inicial del 1er administrador)
+├── crear-cuenta.php         # Página de registro solo visual (deshabilitada; próximamente)
+├── recuperar.php            # Recuperar contraseña: envía enlace por email y permite definir una nueva
+├── logout.php               # Cerrar sesión (POST + CSRF)
 ├── .htaccess                # Protección de carpetas sensibles
+├── .gitignore               # Ignora 00 - BACKUPS/ y .env locales
 ├── clases/
-│   ├── OpenRouterClient.php # IA: visión (extraer) + texto (artículo blog y copia por red)
+│   ├── Auth.php             # Sesión, login, CSRF, recuperación de contraseña y layout de acceso
+│   ├── OpenRouterClient.php # IA: visión (extraer) + texto (artículo blog y copia por red) + parser JSON tolerante
 │   ├── ImageComposer.php    # PHP GD: portada y piezas sociales individuales
 │   ├── BlogPublisher.php    # Feed de Blogger: obtener URL e inyectarla en copias
 │   ├── MetaClient.php       # Meta Graph API: feed e historias de Facebook e Instagram
-│   └── Mailer.php           # SMTP directo para Blogger por correo
+│   ├── Ajustes.php          # Configuración editable (tabla configuracion), prompts, pruebas de conexión
+│   ├── MakeClient.php       # Envío firmado (HMAC) al webhook de Make/n8n
+│   ├── Ui.php               # Shell de la interfaz: rail, navegación, usuario conectado y logout
+│   └── Mailer.php           # SMTP directo para Blogger por correo y recuperación de contraseña
 ├── assets/
 │   ├── css/, js/, img/
 │   └── templates/           # (Opcional) Fondos personalizados para imágenes
@@ -84,7 +94,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 
 ### 1. Base de datos
 - En el panel de Hostinger → **Bases de datos MySQL** → Crear base de datos (ej. `autopub`) y usuario.
-- Entrar a **phpMyAdmin** → Importar `gitignore/database.sql` (crea 5 tablas; `configuracion` también se crea sola en el primer uso).
+- Entrar a **phpMyAdmin** → Importar `gitignore/database.sql` (crea 7 tablas: `ofertas_laborales`, `publicaciones_blog`, `piezas_redes_sociales`, `log_ejecucion`, `configuracion`, `usuarios` y `password_resets`; `configuracion`, `usuarios` y `password_resets` también se crean solas en el primer uso si el usuario de BD tiene permiso `CREATE`).
 
 ### 2. Archivos de configuración
 
@@ -119,14 +129,17 @@ Estructura final en el servidor:
 ```
 public_html/
 ├── index.php, subir.php, editar.php, generar.php, vista-previa.php, publicar.php, descargar.php, webhook-make.php, cron.php
-├── admin-prompts.php, admin-api.php, admin-webhook.php
+├── login.php, crear-cuenta.php, recuperar.php, logout.php
+├── admin-prompts.php, admin-api.php, admin-webhook.php, admin-meta.php, admin-smtp.php, admin-general.php
 ├── config.php, .htaccess
-├── clases/
+├── clases/ (incluye Auth.php)
 ├── assets/
 ├── uploads/originals/
-├── generado/covers/, generado/social/facebook/, instagram/, linkedin/
+├── generado/covers/, generado/social/facebook/, instagram/, linkedin/, facebook_historia/, instagram_historia/
 ├── temp/, logs/
 ```
+
+**Primer acceso:** al abrir el sitio, `login.php` muestra la **Configuración inicial** porque la tabla `usuarios` está vacía. Creá ahí la cuenta de administrador con un email real (ahí llegarán los enlaces de recuperación) y una contraseña de al menos 8 caracteres. Una vez creada, la configuración inicial desaparece y solo queda el login. `crear-cuenta.php` queda visible pero deshabilitada (el registro público se habilitará más adelante).
 
 ### 5. Cron Job en Hostinger
 En **Hostinger → Avanzado → Cron Jobs** → Añadir:
@@ -243,10 +256,18 @@ Por decisión del proyecto, las credenciales de MySQL se editan solo en el `.env
 
 ## Seguridad
 
-- `.htaccess` bloquea acceso directo a: `clases/`, `gitignore/`, `logs/`, `temp/`, `uploads/originals/`, `generado/`, `config.php`, `.env`, `database.sql`.
-- `.env` está en `.gitignore` → **nunca se sube a GitHub** (solo contiene las credenciales de MySQL; el resto vive en la tabla `configuracion`).
+- **Login obligatorio**: `index.php`, `subir.php`, `editar.php`, `generar.php`, `vista-previa.php`, `publicar.php`, `descargar.php` y todas las `admin-*.php` exigen sesión (`auth_requerir_login()`); sin sesión redirigen a `login.php?redirect=…`. Ver detalle en [`ADMIN-PANEL.md` → Acceso y seguridad](ADMIN-PANEL.md#acceso-y-seguridad-login).
+- **Endpoints JSON** (`publicar-feed.php`, `publicar-historia.php`, `webhook-make.php`): sin sesión responden `401` JSON. **`cron.php`** se ejecuta sin login por CLI (Hostinger Cron Jobs) y por web exige sesión.
+- **Contraseñas**: `password_hash(PASSWORD_DEFAULT)` / `password_verify()`; sesión `autopub_sesion` con cookie HttpOnly, SameSite=Lax y Secure en HTTPS; expiración por inactividad a las 12 h; `session_regenerate_id(true)` al ingresar.
+- **CSRF**: token de sesión en login, creación inicial, recuperación, restablecimiento y logout.
+- **Recuperación de contraseña**: enlace enviado por SMTP al email de registro; token aleatorio guardado solo como hash SHA-256, vence en 60 minutos y es de un solo uso. La respuesta de la página no revela si el email existe.
+- **Registro público cerrado**: `crear-cuenta.php` es solo visual (no crea usuarios). El primer administrador se crea una única vez desde `login.php` si no existe ningún usuario.
+- **Tablas**: `usuarios` y `password_resets` (ver `gitignore/database.sql`). Para desactivar un acceso: `activo = 0`; para cerrar sesiones abiertas: incrementar `session_version`.
+- **`.htaccess`** bloquea acceso directo a `clases/`, `gitignore/`, `logs/`, `temp/`, `00 - BACKUPS/`, `config.php`, `.env`, `database.sql`, backups `.bak/.orig/.log/.sql` y scripts dentro de `uploads/` y `generado/`. Las imágenes estáticas de `generado/` son públicas a propósito para que Meta Graph API pueda descargarlas al publicar en Instagram.
+- **`.gitignore`** raíz ignora `00 - BACKUPS/` y `.env` (los backups locales y credenciales no se suben a GitHub). El `.env` del servidor solo contiene las credenciales de MySQL.
 - Las imágenes subidas se guardan con nombres únicos (`oferta_<hash>.jpg`).
 - SMTP usa autenticación LOGIN sobre SSL/TLS.
+- **Registro de eventos**: `logs/app.log` guarda `auth_login`, `auth_login_fallido`, `auth_reset`, `auth_reset_error`, `auth_setup`, etc.
 
 ---
 
@@ -262,6 +283,10 @@ Por decisión del proyecto, las credenciales de MySQL se editan solo en el `.env
 | "Feed no devuelve URL" | Feed bloqueado o title distinto | Verificar `BLOG_FEED_URL`; el match es por título |
 | "Imágenes no se generan" | PHP GD no instalado | En Hostinger: PHP Selector → extensiones → activar `gd` |
 | "Timeout en OpenRouter" | Modelo lento / imagen grande | Reducir tamaño de imagen antes de subir; usar `gemini-1.5-flash` |
+| "La IA no devolvió JSON válido" | El modelo devolvió JSON con saltos de línea literales, texto alrededor, BOM, backticks o comas finales | Ya se tolera en `clases/OpenRouterClient.php` (`decodificarJsonIa()`): limpia, recorta, escapa controles y quita comas finales antes de `json_decode()`. Si persiste, el error muestra el contenido recibido para diagnosticar. |
+| "No puedo ingresar / olvidé mi contraseña" | Sesión vencida, contraseña incorrecta o primer uso | Usar **¿Olvidaste tu contraseña?** en `login.php` (`recuperar.php`): envía un enlace por email (vence en 60 min, un solo uso). Si todavía no hay usuarios, `login.php` muestra la Configuración inicial. |
+| "No llega el correo de recuperación" | SMTP sin configurar, credenciales incorrectas o spam | Probar **Administración → SMTP → Probar conexión**, revisar spam y `logs/app.log` (`auth_reset_error`). |
+| "401 Sesión no iniciada" en endpoints JSON | Llamada a `publicar-feed.php`, `publicar-historia.php` o `webhook-make.php` sin sesión | Iniciar sesión en `login.php` en el mismo navegador (cookie de sesión) antes de llamar al endpoint. |
 
 ---
 
@@ -381,6 +406,30 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ---
 
+## Cambios recientes (28/12/2026)
+
+### Seguridad: login obligatorio
+- ✅ Nuevas páginas: `login.php` (ingreso + configuración inicial del primer administrador), `crear-cuenta.php` (solo visual, formulario deshabilitado, no crea usuarios), `recuperar.php` (envío de enlace por email y definición de nueva contraseña) y `logout.php` (POST + CSRF).
+- ✅ Nuevo `clases/Auth.php`: sesión `autopub_sesion` (HttpOnly, SameSite=Lax, Secure en HTTPS), expiración por inactividad de 12 h, `session_version` para invalidar sesiones al cambiar contraseña, CSRF, redirecciones internas seguras, validación de token de recuperación y layout de las páginas de acceso.
+- ✅ Recuperación de contraseña: token aleatorio de 64 hex guardado como hash SHA-256 en `password_resets`, vence a los 60 minutos, un solo uso, reenvío limitado a 45 s, email HTML enviado por `Mailer` con el SMTP de **Administración → SMTP**. La respuesta no revela si el email existe.
+- ✅ Tablas nuevas `usuarios` y `password_resets` en `gitignore/database.sql` (también se crean solas con `auth_tabla_asegurar()`).
+- ✅ Protección aplicada a `index.php`, `subir.php`, `editar.php`, `generar.php`, `vista-previa.php`, `publicar.php`, `descargar.php` y `admin-*.php`; endpoints JSON (`publicar-feed.php`, `publicar-historia.php`, `webhook-make.php`) responden `401` sin sesión; `cron.php` funciona por CLI y por web pide sesión.
+- ✅ Rail lateral: muestra nombre/email del usuario conectado y botón **Salir**.
+- ✅ CSS de acceso en `assets/app.css` (`.auth-*`, `.rail-user`, `.rail-logout`).
+- ✅ `.gitignore` raíz ignora `00 - BACKUPS/` y `.env`; `.htaccess` bloquea también `00 - BACKUPS/`.
+
+### OpenRouter: «La IA no devolvió JSON válido»
+- ✅ `clases/OpenRouterClient.php` (commit `2e2764c`): nuevo `decodificarJsonIa()` + `escaparControlesEnStringsJson()` + `quitarComasFinalesJson()`.
+- ✅ Limpia BOM y cercas markdown ```json, recorta texto antes/después del objeto o array, escapa saltos de línea/tabulaciones/controles literales dentro de strings, elimina comas finales y reintenta con `JSON_INVALID_UTF8_SUBSTITUTE`. Solo si todo falla devuelve el error con el contenido original.
+
+### Administración y editor
+- ✅ `md/ADMIN-PANEL.md`: nuevas secciones **Acceso y seguridad (login)**, **Optimización OpenRouter** y **Nota de seguridad** actualizada.
+- ✅ **Administración → General → Novedades** (`admin-general.php?tab=novedades`): registro visible de estos cambios dentro del panel.
+- ✅ `editar.php` (commit `9dd55a3`): botón **Marcar como publicada** restaurado en la pestaña LinkedIn para piezas `enviado_make`; muestra **Publicada ✓** si ya está publicada.
+- ✅ `md/README.md`: estructura, instalación (primer acceso), seguridad, solución de problemas y este registro actualizados.
+
+---
+
 ## Cambios realizados (documentación de cambios en producción)
 
 ### `index.php` (https://autopub.empleosalta12.ar/index.php)
@@ -463,7 +512,7 @@ Todas usan el sistema visual Autopub (pestañas y paneles `.tabs-wrap` / `.tab-p
 - Las claves se muestran siempre enmascaradas; los campos vacíos conservan la clave actual.
 - **Probar conexión** (Texto) consulta `GET /key` de OpenRouter (sin costo).
 - La tabla `configuracion` se crea automáticamente (`CREATE TABLE IF NOT EXISTS`). Si el usuario de BD no tuviera permisos de creación, la página muestra el SQL para ejecutar en phpMyAdmin.
-- **Nota de seguridad:** por decisión del usuario, las páginas de Administración no tienen login; cualquiera con la URL puede acceder (las claves nunca se muestran completas).
+- **Nota de seguridad:** desde el 28/12/2026 todas las páginas del panel y de Administración requieren login (ver [Seguridad](#seguridad)); las claves nunca se muestran completas.
 
 ### Columnas nuevas en el listado (`index.php`)
 - Columna **Estado** con chips: `Blog`, `FB`, `IG`, `LI`.

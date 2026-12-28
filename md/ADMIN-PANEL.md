@@ -4,6 +4,10 @@ Documentación del estado actual de las pantallas de **Administración**:
 `admin-meta.php`, `admin-webhook.php`, `admin-api.php`, `admin-prompts.php`,
 `admin-smtp.php` y `admin-general.php`.
 
+Todas las pantallas (y el resto del panel) requieren **sesión iniciada**; ver
+[Acceso y seguridad (login)](#acceso-y-seguridad-login). El registro de cambios
+recientes también está visible dentro del panel en **Administración → General → Novedades**.
+
 ---
 
 ## Arquitectura de configuración (`.env` mínimo)
@@ -27,7 +31,7 @@ Todas las pantallas comparten el **sistema visual Autopub** (`assets/app.css`, t
 - Los valores se guardan en la tabla `configuracion` (se crea sola con `ajustes_tabla_asegurar()`) y tienen prioridad sobre las variables del `.env`.
 - Los tokens y claves se muestran siempre **enmascarados** (nunca completos en el HTML).
 - Mensajes flash por GET (`?msg=guardado`, `?msg=sin_cambios`) y `logEvent()` para registrar cambios.
-- **Menú Administración**: A1 Prompts de IA · A2 APIs de IA · A3 Webhook · A4 Meta · A5 SMTP · A6 General. El pie del rail muestra el host de `BLOG_URL`.
+- **Menú Administración**: A1 Prompts de IA · A2 APIs de IA · A3 Webhook · A4 Meta · A5 SMTP · A6 General. El pie del rail muestra el usuario conectado (nombre + email), el botón **Salir** (logout por POST con CSRF), el estado del sistema y el host de `BLOG_URL`.
 
 ---
 
@@ -255,13 +259,92 @@ Panel único (sin pestañas), 2 columnas × 4 filas:
 | **Blog** | `blog_url` (URL del blog, se normaliza con `/` final) y `blog_feed_url` (feed Atom) |
 | **Sistema** | `hosting_url` (si está vacío se detecta del request), `openrouter_model_texto`, `openrouter_model_vision`, `openrouter_base_url`, `meta_api_version` (`v20.0`) + datos de la base en modo lectura |
 | **Migración** | Ruta del `.env` detectado, variables pendientes de importar (solo nombres) y botón **Importar del .env** |
+| **Novedades** | Registro de cambios recientes: login/seguridad, optimización OpenRouter, configuración y editor/LinkedIn |
 
 ### Comportamiento
 
 - **Blog** (`accion=guardar_blog`) y **Sistema** (`accion=guardar_sistema`): validan URLs con `ajustes_webhook_url_valida()` y la versión de Meta con `^v\d+\.\d+$`; guardan solo campos nuevos.
 - En **Sistema** se muestra la base de datos en solo lectura (host, base, usuario y contraseña enmascarada) con la nota de que se edita solo en el `.env` del hosting.
 - **Migración** (`accion=importar_env`): `ajustes_importar_env()` recorre `ajustes_mapa_env()` (20 variables: `HOSTING_URL`, `BLOG_*`, `OPENROUTER_*`, `SMTP_*`, `BLOGGER_EMAIL_SECRETO`, `WEBHOOK_*`, `META_*`), copia a `configuracion` las que estén en el `.env` y falten en la base, sin pisar las existentes ni tocar `DB_*`. Redirige con `?msg=importado&n=<copiadas>&e=<existentes>&tab=migracion` y registra `logEvent('admin_general', ...)`.
-- La pestaña activa se puede abrir por URL con `?tab=blog|sistema|migracion`.
+- La pestaña activa se puede abrir por URL con `?tab=blog|sistema|migracion|novedades`.
+- **Novedades** (`?tab=novedades`) es solo lectura y documenta los cambios recientes (ver abajo).
+
+---
+
+## Acceso y seguridad (login)
+
+El panel y todas las páginas internas requieren sesión iniciada. La autenticación vive en `clases/Auth.php`.
+
+### Páginas
+
+| Archivo | Función |
+|---|---|
+| `login.php` | Ingreso con email y contraseña. Si todavía no existe ningún usuario (`usuarios` vacía), muestra la **Configuración inicial** para crear la cuenta de administrador (nombre, email, contraseña ≥ 8 caracteres). Con sesión activa redirige al panel o al `redirect` interno guardado. |
+| `crear-cuenta.php` | Página **solo visual**: formulario con campos y botón deshabilitados, aviso «Próximamente» y `onsubmit="return false"`. No crea usuarios ni procesa POST. El registro público se habilitará más adelante. |
+| `recuperar.php` | Sin token: pide el email y envía el enlace por correo. Con `?token=…`: valida el token y permite definir una nueva contraseña. |
+| `logout.php` | Cierra la sesión por POST con token CSRF y redirige a `login.php?msg=sesion_finalizada`. |
+| `clases/Auth.php` | Helpers de sesión, login, CSRF, recuperación y layout de las páginas de acceso (`auth_pagina_inicio()` / `auth_pagina_fin()`). |
+
+### Sesión y contraseñas
+
+- Nombre de cookie/sesión: `autopub_sesion` (HttpOnly, SameSite=Lax, Secure bajo HTTPS).
+- `session_regenerate_id(true)` al iniciar sesión; expiración por inactividad a las **12 horas** (`AUTH_INACTIVIDAD_SEGUNDOS = 43200`).
+- Contraseñas guardadas con `password_hash(PASSWORD_DEFAULT)` y verificadas con `password_verify()`; se rehashea si cambia el algoritmo.
+- `usuarios.session_version` se incrementa al restablecer la contraseña: invalida todas las sesiones abiertas del usuario.
+- Todos los formularios de acceso (login, creación inicial, recuperar/restablecer, logout) usan token **CSRF** de sesión (`auth_csrf_campo()` / `auth_csrf_valido()`).
+- Redirecciones internas validadas con `auth_redirigir_seguro()` (solo páginas conocidas, sin dominios externos ni `..`).
+
+### Recuperación de contraseña por email
+
+1. El usuario ingresa su email en `recuperar.php` y se genera un token aleatorio de 64 hex (`random_bytes(32)`).
+2. Se guarda **solo el hash SHA-256** del token en `password_resets` con vencimiento a **60 minutos**; los tokens anteriores del usuario se marcan como usados.
+3. Se envía un email HTML (plantilla oscura Autopub, `auth_email_reset_html()`) con el enlace `APP_URL/recuperar.php?token=…` usando `Mailer` y la configuración SMTP de **Administración → SMTP**.
+4. La página responde siempre «Revisá tu correo» para no revelar si el email está registrado.
+5. El enlace es de **un solo uso**: al guardar la contraseña se marcan como usados todos los tokens pendientes del usuario. Si el envío SMTP falla, el token se invalida y queda registrado en `logs/app.log`.
+6. Reenvíos repetidos dentro de 45 segundos no generan otro correo.
+
+### Primer usuario y tabla de usuarios
+
+- La página **Crear cuenta** no crea usuarios; el primer administrador se crea desde `login.php` cuando la tabla `usuarios` está vacía. Después de crear la cuenta, la configuración inicial desaparece y solo queda el login normal.
+- Tablas (se crean solas con `CREATE TABLE IF NOT EXISTS` en `auth_tabla_asegurar()` y también están en `gitignore/database.sql`):
+  - `usuarios`: `id`, `nombre`, `email` (único), `password_hash`, `rol` (`admin`), `activo`, `session_version`, `ultimo_acceso`, `creado_en`, `actualizado_en`.
+  - `password_resets`: `id`, `usuario_id` (FK a `usuarios` con `ON DELETE CASCADE`), `token_hash` (único), `expira_en`, `usado_en`, `creado_en`.
+- Si se necesita desactivar un acceso: `UPDATE usuarios SET activo = 0 WHERE email = '…'` en phpMyAdmin. Para forzar el cierre de sesiones: `UPDATE usuarios SET session_version = session_version + 1 WHERE id = …`.
+
+### Qué queda protegido y qué es público
+
+- **Requieren sesión** (redirigen a `login.php`): `index.php`, `subir.php`, `editar.php`, `generar.php`, `vista-previa.php`, `publicar.php`, `descargar.php` y todas las `admin-*.php`.
+- **Endpoints JSON** (`publicar-feed.php`, `publicar-historia.php`, `webhook-make.php`): sin sesión responden `401` con `{"success":false,"error":"Sesión no iniciada…"}` (`auth_requerir_login_json()`).
+- **`cron.php`**: se ejecuta sin login por **CLI** (Hostinger Cron Jobs); si se abre por web exige sesión.
+- **Público**: `login.php`, `crear-cuenta.php`, `recuperar.php`, `logout.php`, `assets/` y las imágenes estáticas de `generado/` (Meta necesita descargarlas por URL para publicar en Instagram).
+- `.htaccess` bloquea `clases/`, `gitignore/`, `logs/`, `temp/`, `00 - BACKUPS/`, archivos de configuración y backups, y scripts dentro de `uploads/` y `generado/`.
+
+---
+
+## Optimización OpenRouter: «La IA no devolvió JSON válido»
+
+Commit `2e2764c` en `clases/OpenRouterClient.php`.
+
+### Causa
+
+Los modelos de visión/texto a veces devuelven la respuesta con variaciones que `json_decode()` no acepta:
+
+- Saltos de línea, tabulaciones u otros caracteres de control **literales** dentro de los strings (JSON inválido según RFC 8259).
+- Texto explicativo antes o después del objeto/array JSON.
+- BOM al inicio, bloques ` ```json … ``` ` o comas finales antes de `}` / `]`.
+- UTF-8 inválido ocasional.
+
+### Solución (`decodificarJsonIa()`)
+
+1. Quita BOM, espacios iniciales y cercas markdown ```json / ```.
+2. Intenta `json_decode()` directo.
+3. Si falla, recorta desde el primer `{` o `[` hasta el último `}` o `]` correspondiente.
+4. Escapa caracteres de control literales dentro de strings con `escaparControlesEnStringsJson()` (`\n`, `\t`, `\r\n` → `\n`, otros → `\u00XX`).
+5. Elimina comas finales antes de `}` / `]` con `quitarComasFinalesJson()`.
+6. Reintenta `json_decode()` y, como último recurso, con `JSON_INVALID_UTF8_SUBSTITUTE`.
+7. Si ningún intento devuelve un array, se conserva el error original `La IA no devolvió JSON válido: <contenido>` para diagnóstico.
+
+Se usa en todas las llamadas que esperan JSON de la IA (extracción de oferta, redacción por canal y prompts de Administración).
 
 ---
 
@@ -273,10 +356,13 @@ En `assets/app.css`:
 - `.ph-chips--row .ph-chip`: sin salto de línea y sin encogerse.
 - `.prompt-box`: altura fija 420 px (`height`/`min-height`/`max-height`) con `overflow: auto`, usada en el textarea y en la vista previa.
 - `.instructivo-content` (dentro de `.instructivo-layout`): `h4` de subtítulo, tablas de permisos/activos/IDs/errores con cabecera monoespaciada, hover en filas, `code` con fondo y `pre` con scroll horizontal para curl/PHP; media query para tablas en móvil.
+- **Acceso**: `.auth-body`, `.auth-shell`, `.auth-brand`, `.auth-main`, `.auth-card`, `.auth-form`, `.auth-submit`, `.auth-links`, `.auth-notice`, `.auth-form--locked` (formulario deshabilitado de Crear cuenta) y bloque de usuario en el rail (`.rail-user`, `.rail-logout`).
+- **Novedades**: `.novedades` (tarjetas de secciones con títulos, listas y `code`).
 
 En `clases/Ui.php`:
 
 - `ui_start()` omite `<p class="eyebrow">` si el texto está vacío.
+- El pie del rail muestra el usuario autenticado (`auth_usuario_actual()`) con botón **Salir** por POST a `logout.php` + CSRF.
 - `ajustes_ubicacion($origen, $claveBd, $claveEnv)`: devuelve la ubicación efectiva de un valor (`phpMyAdmin · tabla configuracion (clave)`, `archivo .env (VARIABLE)`, `token de Página (respaldo)` o `Sin configurar`).
 
 ---
@@ -291,8 +377,12 @@ En `clases/Ui.php`:
 - `admin-general.php`
 - `config.php` (`.env` mínimo de MySQL + carga de `configuracion`)
 - `clases/Ajustes.php` (helpers `ajustes_meta_*()`, `ajustes_probar_api_texto()`, `ajustes_prompt_*()`, `ajustes_webhook_*()`, `ajustes_smtp_probar()`, `ajustes_origen_config()`, `ajustes_importar_env()`)
-- `clases/Ui.php` (shell, navegación de Administración y componentes)
-- `assets/app.css` (sistema visual, clases de prompts e instructivo)
+- `clases/Auth.php` (sesión, login, CSRF, recuperación de contraseña y layout de páginas de acceso)
+- `login.php`, `crear-cuenta.php`, `recuperar.php`, `logout.php`
+- `clases/Ui.php` (shell, navegación de Administración, usuario conectado y componentes)
+- `clases/OpenRouterClient.php` (parser tolerante `decodificarJsonIa()`)
+- `assets/app.css` (sistema visual, clases de prompts, instructivo, acceso y novedades)
+- `gitignore/database.sql` (incluye `usuarios` y `password_resets`)
 - `md/UI-EDITAR.md` (resumen de cambios de UI por pantalla)
 - `md/META-GRAPH-API.md` (guía completa de Meta Graph API)
 
@@ -300,4 +390,9 @@ En `clases/Ui.php`:
 
 ## Nota de seguridad
 
-Las páginas de Administración no tienen login por decisión del proyecto: cualquiera con la URL puede acceder y modificar la configuración. Las claves y tokens nunca se muestran completos (se enmascaran). Se recomienda proteger el panel (`.htpasswd`, contraseña de directorio en Hostinger o restricción por IP), dejando público `generado/` para que Instagram pueda descargar las imágenes.
+- **Login obligatorio**: todas las páginas internas y de Administración requieren sesión iniciada (`auth_requerir_login()`). Sin sesión redirigen a `login.php`; los endpoints JSON responden `401`.
+- Las claves y tokens guardados en `configuracion` nunca se muestran completos en el HTML (se enmascaran).
+- El registro público de cuentas está cerrado: `crear-cuenta.php` es solo visual. El primer administrador se crea una única vez desde `login.php` cuando no existe ningún usuario; conviene completarlo inmediatamente después del deploy.
+- La recuperación de contraseña usa enlaces de un solo uso (60 minutos) enviados por SMTP al email registrado; el token se guarda hasheado.
+- `generado/` queda público solo para archivos estáticos porque Meta Graph API necesita descargar las imágenes por URL; los scripts están bloqueados por `.htaccess`.
+- Recomendación operativa: usar un email real y contraseña fuerte (≥ 8 caracteres), mantener el SMTP configurado y revisar `logs/app.log` ante intentos fallidos (`auth_login_fallido`).

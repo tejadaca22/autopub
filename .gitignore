@@ -1,0 +1,12 @@
+# Backups locales del proyecto (no subir a GitHub)
+00 - BACKUPS/
+
+# Credenciales locales (MySQL)
+.env
+
+# Archivos generados y temporales del servidor
+logs/
+temp/
+uploads/
+generado/
+*.zip

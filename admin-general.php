@@ -8,6 +8,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/Auth.php';
+auth_requerir_login();
 require_once __DIR__ . '/clases/Ajustes.php';
 require_once __DIR__ . '/clases/Ui.php';
 
@@ -199,7 +201,7 @@ $openrouterBaseOrigen = ajustes_origen_config(AJUSTES_CLAVE_OPENROUTER_BASE, 'OP
 $metaVersionOrigen = ajustes_origen_config(AJUSTES_CLAVE_META_API_VERSION, 'META_API_VERSION');
 
 $tabInicial = (string)($_GET['tab'] ?? 'blog');
-if (!in_array($tabInicial, ['blog', 'sistema', 'migracion'], true)) {
+if (!in_array($tabInicial, ['blog', 'sistema', 'migracion', 'novedades'], true)) {
     $tabInicial = 'blog';
 }
 
@@ -236,6 +238,7 @@ ui_start(
         <button class="tab-btn<?= $tabInicial === 'blog' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabInicial === 'blog' ? 'true' : 'false' ?>" data-tab="blog">Blog</button>
         <button class="tab-btn<?= $tabInicial === 'sistema' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabInicial === 'sistema' ? 'true' : 'false' ?>" data-tab="sistema">Sistema</button>
         <button class="tab-btn<?= $tabInicial === 'migracion' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabInicial === 'migracion' ? 'true' : 'false' ?>" data-tab="migracion">Migración</button>
+        <button class="tab-btn<?= $tabInicial === 'novedades' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabInicial === 'novedades' ? 'true' : 'false' ?>" data-tab="novedades">Novedades</button>
     </nav>
 </div>
 
@@ -384,6 +387,57 @@ ui_start(
             La importación copia solo los valores que faltan en la base (no pisa los guardados) y no toca las variables <code>DB_*</code>.<br>
             Después de importar, el .env puede quedar solo con <code>DB_HOST</code>, <code>DB_NAME</code>, <code>DB_USER</code>, <code>DB_PASS</code> y <code>DB_PORT</code>.
         </p>
+    </div>
+
+    <div class="tab-panel<?= $tabInicial === 'novedades' ? ' active' : '' ?>" id="panel-novedades">
+        <div class="panel-head">
+            <h2 class="panel-title">Novedades</h2>
+            <span class="panel-meta">Registro de cambios</span>
+        </div>
+
+        <div class="novedades">
+            <section>
+                <h3>Seguridad: ingreso obligatorio</h3>
+                <p class="hint">28/12/2026 · Todas las pantallas del panel y de Administración piden sesión iniciada.</p>
+                <ul>
+                    <li><strong>login.php</strong>: ingreso con email y contraseña. Si todavía no existe ningún usuario, muestra la creación de la cuenta de administrador inicial (se hace una sola vez).</li>
+                    <li><strong>crear-cuenta.php</strong>: página visible con el formulario deshabilitado. El registro público se habilitará más adelante: hoy no crea usuarios.</li>
+                    <li><strong>recuperar.php</strong>: envía por SMTP (Administración → SMTP) un enlace de un solo uso al email de registro. Vence a los 60 minutos y permite definir una contraseña nueva.</li>
+                    <li><strong>Cerrar sesión</strong> desde el pie del menú lateral (POST + token CSRF). La sesión vence a las 12 horas de inactividad y se invalida al cambiar la contraseña.</li>
+                    <li>Contraseñas con <code>password_hash()</code>; tokens de recuperación guardados como hash SHA-256; formularios de acceso con token CSRF.</li>
+                    <li>Los endpoints JSON (<code>publicar-feed.php</code>, <code>publicar-historia.php</code>, <code>webhook-make.php</code>) responden <code>401</code> sin sesión. <code>cron.php</code> sigue funcionando por CLI (Hostinger Cron Jobs) y por web pide sesión.</li>
+                    <li>Tablas nuevas: <code>usuarios</code> y <code>password_resets</code> (se crean solas; también están en <code>gitignore/database.sql</code>).</li>
+                </ul>
+            </section>
+
+            <section>
+                <h3>OpenRouter: «La IA no devolvió JSON válido»</h3>
+                <p class="hint">28/12/2026 · Optimización del intérprete de respuestas de IA (<code>clases/OpenRouterClient.php</code>).</p>
+                <ul>
+                    <li>El error aparecía cuando el modelo devolvía saltos de línea o tabulaciones literales dentro de los textos del JSON, texto antes o después del JSON, BOM, bloques <code>```json</code> o comas finales.</li>
+                    <li>Ahora <code>decodificarJsonIa()</code> limpia BOM y backticks, recorta el objeto o array, escapa caracteres de control dentro de los strings (<code>escaparControlesEnStringsJson()</code>), elimina comas finales (<code>quitarComasFinalesJson()</code>) y reintenta sustituyendo UTF-8 inválido.</li>
+                    <li>Solo si todos los intentos fallan se devuelve el error con el contenido original para diagnosticar.</li>
+                </ul>
+            </section>
+
+            <section>
+                <h3>Administración y configuración</h3>
+                <ul>
+                    <li><code>.env</code> mínimo: solo las 5 credenciales de MySQL. El resto (SMTP, Blogger, OpenRouter, Webhook, Meta, prompts) vive en la tabla <code>configuracion</code> y se edita desde estas pantallas.</li>
+                    <li><strong>General</strong> suma la pestaña <strong>Novedades</strong> (esta pantalla) y <strong>Migración</strong> importa del <code>.env</code> las variables heredadas sin pisar las guardadas.</li>
+                    <li>Las claves y tokens se muestran siempre enmascarados; los campos vacíos conservan el valor guardado.</li>
+                    <li>Documentación completa en <code>md/ADMIN-PANEL.md</code> y <code>md/README.md</code>.</li>
+                </ul>
+            </section>
+
+            <section>
+                <h3>Editor de ofertas y LinkedIn</h3>
+                <ul>
+                    <li>Restaurado el botón <strong>Marcar como publicada</strong> en la pestaña LinkedIn para piezas enviadas a Make; si la pieza ya está publicada muestra <strong>Publicada ✓</strong>.</li>
+                    <li>Al eliminar una oferta se limpian también sus imágenes generadas (portada, piezas de feed e historias).</li>
+                </ul>
+            </section>
+        </div>
     </div>
 </div>
 

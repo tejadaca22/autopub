@@ -8,6 +8,12 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/Auth.php';
+
+// El cron de Hostinger se ejecuta por CLI; si se abre por web exige sesión iniciada.
+if (PHP_SAPI !== 'cli') {
+    auth_requerir_login();
+}
 
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
