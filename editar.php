@@ -244,9 +244,17 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
             'info_extra'         => trim((string)($_POST['info_extra'] ?? '')),
             'como_postularse'    => trim((string)($_POST['como_postularse'] ?? '')),
             'fuente'             => trim((string)($_POST['fuente'] ?? '')),
-            'fecha_publicacion'  => $_POST['fecha_publicacion'] ?? '',
-            'horario_publicacion'=> $_POST['horario_publicacion'] ?? '',
+            'fecha_publicacion'  => trim((string)($_POST['fecha_publicacion'] ?? '')),
+            'horario_publicacion'=> trim((string)($_POST['horario_publicacion'] ?? '')),
         ];
+
+        // Las columnas TIMESTAMP/TIME rechazan cadenas vacías en modo estricto (MySQL/MariaDB).
+        $fechaPublicacionSql = preg_match('/^\d{4}-\d{2}-\d{2}$/', $datos['fecha_publicacion']) === 1
+            ? $datos['fecha_publicacion']
+            : null;
+        $horarioPublicacionSql = preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $datos['horario_publicacion']) === 1
+            ? $datos['horario_publicacion']
+            : null;
 
         if ($datos['titulo_puesto'] === '' || $datos['localidad'] === '') {
             $mensaje = 'Puesto y localidad son obligatorios.';
@@ -268,7 +276,7 @@ if ($oferta && $pdo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
                     $datos['localidad'], $datos['descripcion'],
                     $datos['tareas'], $datos['requisitos'], $datos['info_extra'],
                     $datos['como_postularse'], $datos['fuente'],
-                    $datos['fecha_publicacion'], $datos['horario_publicacion'],
+                    $fechaPublicacionSql, $horarioPublicacionSql,
                     $ofertaId,
                 ]);
                 $oferta = array_merge($oferta, $datos);
@@ -1080,11 +1088,21 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 <div class="grid-2">
                     <div class="field">
                         <label class="label" for="fecha_publicacion">Fecha de publicación</label>
-                        <input class="input" type="date" id="fecha_publicacion" name="fecha_publicacion" value="<?= h($oferta['fecha_publicacion'] ?? '') ?>">
+                        <?php
+                        $fechaInputValor = '';
+                        if (!empty($oferta['fecha_publicacion'])) {
+                            $fechaTs = strtotime((string)$oferta['fecha_publicacion']);
+                            $fechaInputValor = $fechaTs !== false ? date('Y-m-d', $fechaTs) : '';
+                        }
+                        $horarioInputValor = !empty($oferta['horario_publicacion'])
+                            ? substr((string)$oferta['horario_publicacion'], 0, 5)
+                            : '';
+                        ?>
+                        <input class="input" type="date" id="fecha_publicacion" name="fecha_publicacion" value="<?= h($fechaInputValor) ?>">
                     </div>
                     <div class="field">
                         <label class="label" for="horario_publicacion">Horario de publicación</label>
-                        <input class="input" type="time" id="horario_publicacion" name="horario_publicacion" value="<?= h($oferta['horario_publicacion'] ?? '') ?>">
+                        <input class="input" type="time" id="horario_publicacion" name="horario_publicacion" value="<?= h($horarioInputValor) ?>">
                     </div>
                 </div>
 
