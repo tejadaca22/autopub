@@ -1231,7 +1231,14 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                                 <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
                                 <?php elseif (!$imagenRedExiste): ?>disabled title="Falta la imagen de esta pieza"
                                 <?php elseif ($piezaEnviada): ?>onclick="return confirm('Esta pieza ya fue enviada a Make. Reenviar puede duplicar la publicación si Make ya la publicó. ¿Reenviar de todos modos?')"
-                                <?php else: ?>onclick="return confirm('¿Publicar la pieza de <?= h($labelRed) ?> vía Make? Se enviará el texto y la imagen pública a la automatización. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaEnviada ? 'Reenviar' : 'Publicar' ?></button>
+                                <?php else: ?>onclick="return confirm('¿Publicar la pieza de <?= h($labelRed) ?> vía Make? Se enviará el texto y la imagen pública a la automatización. Revisá el texto y la imagen antes.')"<?php endif; ?>><?= $piezaPublicada ? 'Publicada ✓' : ($piezaEnviada ? 'Reenviar' : 'Publicar') ?></button>
+
+                                <?php if (!$piezaPublicada): ?>
+                                <button type="submit" name="accion" value="publicar_<?= h($red) ?>" class="btn"
+                                    <?php if (!$piezaEnviada): ?>disabled title="Primero usá «Publicar»; cuando Make confirme, marcá acá"
+                                    <?php elseif ($redPendienteUrl): ?>disabled title="Publicá primero el artículo en el blog para obtener la URL"
+                                    <?php else: ?>onclick="return confirm('¿Confirmás que Make ya publicó la pieza en <?= h($labelRed) ?>? Esto solo cambia el estado en el sistema, no publica en la red.')"<?php endif; ?>>Marcar como publicada</button>
+                                <?php endif; ?>
 
                                 <?php if ($urlVer !== ''): ?>
                                     <a href="<?= h($urlVer) ?>" target="_blank" rel="noopener" class="btn btn-sm">Ver ↗</a>
