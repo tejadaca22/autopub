@@ -264,6 +264,7 @@ Por decisión del proyecto, las credenciales de MySQL se editan solo en el `.env
 - **Registro público cerrado**: `crear-cuenta.php` es solo visual (no crea usuarios). El primer administrador se crea una única vez desde `login.php` si no existe ningún usuario.
 - **Tablas**: `usuarios` y `password_resets` (ver `gitignore/database.sql`). Para desactivar un acceso: `activo = 0`; para cerrar sesiones abiertas: incrementar `session_version`.
 - **`.htaccess`** bloquea acceso directo a `clases/`, `gitignore/`, `logs/`, `temp/`, `00 - BACKUPS/`, `config.php`, `.env`, `database.sql`, backups `.bak/.orig/.log/.sql` y scripts dentro de `uploads/` y `generado/`. Las imágenes estáticas de `generado/` son públicas a propósito para que Meta Graph API pueda descargarlas al publicar en Instagram.
+- **Guard en `clases/*.php`**: cada archivo de `clases/` responde `403` si se ejecuta directo por web (comprueba que `APP_ROOT` esté definido por `config.php`); solo funcionan incluidos desde las páginas del sistema.
 - **`.gitignore`** raíz ignora `00 - BACKUPS/` y `.env` (los backups locales y credenciales no se suben a GitHub). El `.env` del servidor solo contiene las credenciales de MySQL.
 - Las imágenes subidas se guardan con nombres únicos (`oferta_<hash>.jpg`).
 - SMTP usa autenticación LOGIN sobre SSL/TLS.

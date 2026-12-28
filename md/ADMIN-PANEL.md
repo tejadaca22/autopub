@@ -317,7 +317,7 @@ El panel y todas las páginas internas requieren sesión iniciada. La autenticac
 - **Endpoints JSON** (`publicar-feed.php`, `publicar-historia.php`, `webhook-make.php`): sin sesión responden `401` con `{"success":false,"error":"Sesión no iniciada…"}` (`auth_requerir_login_json()`).
 - **`cron.php`**: se ejecuta sin login por **CLI** (Hostinger Cron Jobs); si se abre por web exige sesión.
 - **Público**: `login.php`, `crear-cuenta.php`, `recuperar.php`, `logout.php`, `assets/` y las imágenes estáticas de `generado/` (Meta necesita descargarlas por URL para publicar en Instagram).
-- `.htaccess` bloquea `clases/`, `gitignore/`, `logs/`, `temp/`, `00 - BACKUPS/`, archivos de configuración y backups, y scripts dentro de `uploads/` y `generado/`.
+- `.htaccess` bloquea `clases/`, `gitignore/`, `logs/`, `temp/`, `00 - BACKUPS/`, archivos de configuración y backups, y scripts dentro de `uploads/` y `generado/`. Además, cada archivo de `clases/*.php` tiene un guard que responde `403` si se accede directo por web (`APP_ROOT` no definido).
 
 ---
 
