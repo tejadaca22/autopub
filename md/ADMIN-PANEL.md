@@ -65,16 +65,41 @@ Al pie se muestra la línea **Almacenamiento actual** con la ubicación efectiva
 
 ### Pestaña Instructivo
 
-Se organiza con un **menú lateral de navegación por anclas** (`.instructivo-layout` / `.instructivo-nav`) que lleva a cada sección (`#inst-app`, `#inst-permisos`, `#inst-usuario`, `#inst-token`, `#inst-ids`, `#inst-cargar`, `#inst-errores`), con etiquetas `.badge` por paso. El contenido va en una sola columna a la derecha del menú (en móvil el menú pasa a horizontal).
+Se organiza con un **menú lateral de navegación por anclas** (`.instructivo-layout` / `.instructivo-nav`) que lleva a cada sección (`#inst-app`, `#inst-permisos`, `#inst-usuario`, `#inst-token`, `#inst-ids`, `#inst-cargar`, `#inst-errores`), con etiquetas `.badge` por paso. El contenido va en una sola columna a la derecha del menú (en móvil el menú pasa a horizontal). Los botones de guardar/probar se ocultan en esta pestaña.
 
-Resumen guiado por `Instructivo-Meta-Graph-API.md`:
+El instructivo es **mínimamente detallado**: todos los pasos y subpasos (`ol type="a"`), tablas de permisos/activos, bloque `pre` con curl y bloques «Qué verificar». Contenido:
 
-1. **Paso 1 — Crear la app**: requisitos previos (Página, Instagram profesional vinculada, portafolio comercial, Administrador) y creación de la app tipo Negocio en Meta for Developers, casos de uso y vinculación al portafolio.
-2. **Paso 2 — Permisos y roles**: permisos recomendados por red en *Casos de uso → Personalizar → Permisos* y rol **Evaluador de Instagram**.
-3. **Paso 3 — Usuario del sistema y activos**: crear el usuario del sistema (rol Empleado) y asignarle Página, cuenta de Instagram y app con **Control total**.
-4. **Paso 4 — Generar token**: **Generar token** con caducidad **Nunca** y permisos de Página e Instagram; verificar en el depurador (`System User`, `Válido`, `Caducidad: Nunca`).
-5. **Paso 5 — Obtener los IDs**: consultas en el Explorador de Graph API (`me/businesses`, `{business-id}/owned_pages`, `{page-id}?fields=instagram_business_account`).
-6. **Paso 6 — Cargar en Autopub** y **Errores comunes**: pegar IDs/tokens → Guardar credenciales → Probar conexión; explicación de errores típicos (`No hay permisos disponibles`, `publish_actions deprecated`, `Session has expired`, cuenta de Instagram sin asignar).
+1. **Paso 1 — Crear la app** (`#inst-app`)
+   - Requisitos previos: Página con contenido, Instagram profesional vinculado, portafolio comercial (Business Manager), cuenta Administrador, usuario del sistema (Paso 3) y servidor HTTPS público.
+   - Pasos 1–6: `Mis apps → Crear app` → tipo **Negocio** → nombre → **Crear app** → vincular al portafolio (`Add to portfolio`) → casos de uso (*Administrar todos los aspectos de tu página* y *API de Instagram*) → anotar **App ID** (Ajustes → Básico) → verificar vinculación en Business Manager.
+   - Nota: app en **Sin publicar / Desarrollo** alcanza para activos propios; para terceros hace falta App Review.
+2. **Paso 2 — Permisos y roles** (`#inst-permisos`)
+   - Agregar permisos en **Casos de uso → Personalizar → Permisos** (no en Ajustes → Básico), por red, en el estado **Listo para la prueba**.
+   - Tabla de permisos: Página (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`) e Instagram (`instagram_basic`, `instagram_content_publish` + opcionales `instagram_manage_messages`, `instagram_manage_comments`).
+   - Roles de la app: cuenta de Facebook como **Administrador**, cuenta de Instagram como **Evaluador de Instagram** (aceptar invitación en *Herramientas para profesionales → Apps y sitios web → Invitaciones para evaluadores* si queda Pendiente).
+   - Nota: el usuario del sistema no se agrega aquí; se asigna la app como activo en Business Manager.
+3. **Paso 3 — Usuario del sistema y activos** (`#inst-usuario`)
+   - Crear el usuario del sistema (Usuarios del sistema → Agregar → rol **Empleado**).
+   - Tabla de activos: Página, cuenta de Instagram y app (ej. `ES12`) con **Control total**.
+   - Alternativa para la app desde *Cuentas → Apps → [app] → Asignar personas*.
+   - Notas: `Apps instaladas` puede quedar vacía hasta generar el primer token (normal); si IG no aparece como activo, vincularla primero.
+4. **Paso 4 — Generar el token** (`#inst-token`)
+   - Usuarios del sistema → seleccionar → **Generar token** → app → caducidad **Nunca** → marcar permisos del Paso 2 → generar y copiar (se muestra una sola vez).
+   - Tabla de permisos por red.
+   - Verificación en el depurador: Tipo `System User`, Válido, Caducidad `Nunca`, ámbitos correctos.
+   - Nota: si el token solo tiene permisos de Página, generar token en el caso de uso de Instagram (SUAT, Nunca, cuenta IG activo).
+5. **Paso 5 — Obtener los IDs** (`#inst-ids`)
+   - Preparación del Explorador de Graph API: elegir la app, Token de usuario, Permisos, Generar token, escribir solo la ruta con método GET.
+   - Tabla de consultas (`me/businesses`, `{business-id}/owned_pages`, `{page-id}?fields=instagram_business_account{id,username}`) con el dato que se copia de cada respuesta.
+   - Equivalencia HTTP real en `pre` con curl.
+   - Notas: el token del Explorador es corto (solo para consultar/canjear); revisar permisos en el depurador.
+6. **Paso 6 — Cargar en Autopub** (`#inst-cargar`)
+   - Pegar ID Fanpage y ID Instagram en sus pestañas; tokens vacíos conservan los actuales.
+   - Guardar credenciales → Probar conexión → verificar etiquetas **Correcto**.
+   - Dónde se guarda: tabla `configuracion` en phpMyAdmin (claves `meta_page_id`, `meta_page_access_token`, `meta_ig_user_id`, `meta_ig_access_token`) con prioridad sobre `.env`.
+   - Qué hacer si una etiqueta queda en **Con error** o **Sin configurar**.
+7. **Errores comunes** (`#inst-errores`)
+   - Tabla de 6 filas: `No hay permisos disponibles` al generar token, `publish_actions deprecated`, `Session has expired`, cuenta de Instagram sin asignar, token sin un permiso y token inválido/copiado mal.
 
 ### Notas técnicas
 
@@ -195,10 +220,12 @@ En `assets/app.css`:
 - `.ph-chips--row`: chips de placeholders en una fila con scroll horizontal (`flex-wrap: nowrap; overflow-x: auto;`).
 - `.ph-chips--row .ph-chip`: sin salto de línea y sin encogerse.
 - `.prompt-box`: altura fija 420 px (`height`/`min-height`/`max-height`) con `overflow: auto`, usada en el textarea y en la vista previa.
+- `.instructivo-content` (dentro de `.instructivo-layout`): `h4` de subtítulo, tablas de permisos/activos/IDs/errores con cabecera monoespaciada, hover en filas, `code` con fondo y `pre` con scroll horizontal para curl/PHP; media query para tablas en móvil.
 
 En `clases/Ui.php`:
 
 - `ui_start()` omite `<p class="eyebrow">` si el texto está vacío.
+- `ajustes_ubicacion($origen, $claveBd, $claveEnv)`: devuelve la ubicación efectiva de un valor (`phpMyAdmin · tabla configuracion (clave)`, `archivo .env (VARIABLE)`, `token de Página (respaldo)` o `Sin configurar`).
 
 ---
 
