@@ -251,16 +251,159 @@ PROMPT;
         }
 
         $content = trim((string)$decoded['choices'][0]['message']['content']);
-        $content = preg_replace('/^```(?:json)?\s*/i', '', $content);
-        $content = preg_replace('/\s*```$/i', '', $content);
-        $content = trim((string)$content);
-
-        $data = json_decode($content, true);
+        $data = $this->decodificarJsonIa($content);
         if (!is_array($data)) {
             return ['success' => false, 'data' => null, 'error' => 'La IA no devolvió JSON válido: ' . $content];
         }
 
         return ['success' => true, 'data' => $data, 'error' => null];
+    }
+
+    /**
+     * Interpreta el JSON devuelto por la IA tolerando los formatos habituales:
+     * bloques markdown ```json, texto antes/después, BOM y saltos de línea o
+     * tabulaciones literales dentro de los strings (JSON inválido según RFC,
+     * frecuente en algunos modelos de visión).
+     */
+    private function decodificarJsonIa(string $content): ?array
+    {
+        $content = ltrim($content, "\xEF\xBB\xBF \t\r\n");
+        $content = preg_replace('/^```(?:json)?\s*/i', '', $content);
+        $content = preg_replace('/\s*```$/i', '', (string)$content);
+        $content = trim((string)$content);
+
+        $data = json_decode($content, true);
+        if (is_array($data)) {
+            return $data;
+        }
+
+        // Recortar texto que la IA agregue antes o después del objeto/array JSON
+        $inicio = null;
+        $fin = null;
+        foreach (['{' => '}', '[' => ']'] as $abre => $cierra) {
+            $pos = strpos($content, $abre);
+            if ($pos !== false && ($inicio === null || $pos < $inicio)) {
+                $inicio = $pos;
+                $fin = strrpos($content, $cierra);
+            }
+        }
+        if ($inicio === null || $fin === false || $fin < $inicio) {
+            return null;
+        }
+
+        $candidato = substr($content, $inicio, $fin - $inicio + 1);
+        $data = json_decode($candidato, true);
+        if (is_array($data)) {
+            return $data;
+        }
+
+        // Escapar controles literales dentro de strings y quitar comas finales
+        $candidato = $this->escaparControlesEnStringsJson($candidato);
+        $candidato = $this->quitarComasFinalesJson($candidato);
+        $data = json_decode($candidato, true);
+        if (is_array($data)) {
+            return $data;
+        }
+
+        // Último intento: sustituir UTF-8 inválido
+        $data = json_decode($candidato, true, 512, JSON_INVALID_UTF8_SUBSTITUTE);
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * Convierte saltos de línea, tabs y otros caracteres de control literales
+     * dentro de strings JSON en sus escapes válidos (\n, \t, \u00XX).
+     */
+    private function escaparControlesEnStringsJson(string $json): string
+    {
+        $salida = '';
+        $enString = false;
+        $escapado = false;
+        $largo = strlen($json);
+        for ($i = 0; $i < $largo; $i++) {
+            $c = $json[$i];
+            if ($enString) {
+                if ($escapado) {
+                    $escapado = false;
+                    $salida .= $c;
+                    continue;
+                }
+                if ($c === '\\') {
+                    $escapado = true;
+                    $salida .= $c;
+                    continue;
+                }
+                if ($c === '"') {
+                    $enString = false;
+                    $salida .= $c;
+                    continue;
+                }
+                $ord = ord($c);
+                if ($ord < 0x20) {
+                    if ($c === "\n") {
+                        $salida .= '\\n';
+                    } elseif ($c === "\r") {
+                        if ($i + 1 < $largo && $json[$i + 1] === "\n") {
+                            $i++;
+                        }
+                        $salida .= '\\n';
+                    } elseif ($c === "\t") {
+                        $salida .= '\\t';
+                    } else {
+                        $salida .= sprintf('\\u%04x', $ord);
+                    }
+                    continue;
+                }
+                $salida .= $c;
+            } else {
+                if ($c === '"') {
+                    $enString = true;
+                }
+                $salida .= $c;
+            }
+        }
+        return $salida;
+    }
+
+    /**
+     * Quita comas antes de "}" o "]" (fuera de strings), otro error común de la IA.
+     */
+    private function quitarComasFinalesJson(string $json): string
+    {
+        $salida = '';
+        $enString = false;
+        $escapado = false;
+        $largo = strlen($json);
+        for ($i = 0; $i < $largo; $i++) {
+            $c = $json[$i];
+            if ($enString) {
+                if ($escapado) {
+                    $escapado = false;
+                } elseif ($c === '\\') {
+                    $escapado = true;
+                } elseif ($c === '"') {
+                    $enString = false;
+                }
+                $salida .= $c;
+                continue;
+            }
+            if ($c === '"') {
+                $enString = true;
+                $salida .= $c;
+                continue;
+            }
+            if ($c === ',') {
+                $j = $i + 1;
+                while ($j < $largo && ctype_space($json[$j])) {
+                    $j++;
+                }
+                if ($j < $largo && ($json[$j] === '}' || $json[$j] === ']')) {
+                    continue;
+                }
+            }
+            $salida .= $c;
+        }
+        return $salida;
     }
 
     /**
