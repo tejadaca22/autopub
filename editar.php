@@ -1056,7 +1056,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                         <div class="grid-2">
                     <div class="field">
                         <label class="label" for="titulo_puesto">Puesto <span class="req" aria-hidden="true">(*)</span></label>
-                        <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" required>
+                        <input class="input" type="text" id="titulo_puesto" name="titulo_puesto" value="<?= h($oferta['titulo_puesto'] ?? '') ?>" aria-required="true">
                     </div>
                     <div class="field">
                         <label class="label" for="empresa">Empresa</label>
@@ -1078,7 +1078,7 @@ $imagenOriginalExiste = !empty($oferta['imagen_original']) && file_exists($image
                 <div class="grid-2">
                     <div class="field">
                         <label class="label" for="localidad">Localidad <span class="req" aria-hidden="true">(*)</span></label>
-                        <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" required>
+                        <input class="input" type="text" id="localidad" name="localidad" value="<?= h($oferta['localidad'] ?? '') ?>" aria-required="true">
                     </div>
                     <div class="field">
                         <label class="label" for="fuente">Fuente</label>
