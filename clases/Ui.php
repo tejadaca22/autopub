@@ -5,6 +5,12 @@
 
 declare(strict_types=1);
 
+// Bloquear el acceso directo por web a este archivo (solo se incluye desde otras páginas).
+if (!defined('APP_ROOT')) {
+    http_response_code(403);
+    exit;
+}
+
 require_once __DIR__ . '/Auth.php';
 
 function h(mixed $valor): string
