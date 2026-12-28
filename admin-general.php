@@ -432,7 +432,7 @@ ui_start(
 
             <section>
                 <h3>Cuenta de usuario</h3>
-                <p class="hint">28/12/2026 · Bloque de cuenta en el menú lateral y páginas de acceso.</p>
+                <p class="hint">28/12/2026 · Bloque de cuenta en el menú lateral y páginas de acceso (commit <code>f5b7318</code>).</p>
                 <ul>
                     <li>El pie del menú lateral muestra la cuenta conectada en una columna y tres filas: <strong>nombre completo</strong>, <strong>email</strong> y <strong>Salir</strong> en rojo (POST a <code>logout.php</code> con token CSRF).</li>
                     <li><strong>login.php</strong>: ingreso con email y contraseña. Si no existe ningún usuario, crea la cuenta de administrador inicial una sola vez.</li>
@@ -444,7 +444,7 @@ ui_start(
 
             <section>
                 <h3>Editor de ofertas y listado</h3>
-                <p class="hint">28/12/2026 · Ajustes de interfaz en <code>index.php</code> y <code>editar.php</code>.</p>
+                <p class="hint">28/12/2026 · Ajustes de interfaz en <code>index.php</code> y <code>editar.php</code> (commit <code>f5b7318</code>).</p>
                 <ul>
                     <li><strong>index.php</strong>: se eliminó el botón <strong>Ver</strong> de la columna Acciones; la fila de la oferta sigue abriendo la gestión al hacer clic.</li>
                     <li><strong>editar.php</strong>: en todos los canales los botones (Generar otro texto con IA, Guardar cambios, Publicar, Ver ↗) quedaron al final del panel y la barra <code>.toolbar</code> ahora es transparente, sin fondo ni borde.</li>

@@ -186,7 +186,7 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 
 - `clases/Mailer.php`, `clases/MakeClient.php` y `publicar.php` ahora indican **Administración → SMTP / Webhook** en lugar de `.env`.
 
-## Cambios de UI (28/12/2026)
+## Cambios de UI (28/12/2026, commit `f5b7318`)
 
 ### Cuenta de usuario en el menú lateral (`clases/Ui.php` + `assets/app.css`)
 

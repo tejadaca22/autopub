@@ -409,6 +409,8 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ## Cambios recientes (28/12/2026)
 
+> Los cambios de interfaz de cuenta de usuario, listado y editor de ofertas quedaron implementados, desplegados y verificados en el commit **`f5b7318`**.
+
 ### Seguridad: login obligatorio
 - ✅ Nuevas páginas: `login.php` (ingreso + configuración inicial del primer administrador), `crear-cuenta.php` (solo visual, formulario deshabilitado, no crea usuarios), `recuperar.php` (envío de enlace por email y definición de nueva contraseña) y `logout.php` (POST + CSRF).
 - ✅ Nuevo `clases/Auth.php`: sesión `autopub_sesion` (HttpOnly, SameSite=Lax, Secure en HTTPS), expiración por inactividad de 12 h, `session_version` para invalidar sesiones al cambiar contraseña, CSRF, redirecciones internas seguras, validación de token de recuperación y layout de las páginas de acceso.

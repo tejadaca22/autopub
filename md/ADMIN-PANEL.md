@@ -313,7 +313,7 @@ El panel y todas las páginas internas requieren sesión iniciada. La autenticac
 
 ### Cuenta de usuario en el menú lateral
 
-El pie del rail (`.rail-foot` en `clases/Ui.php`) muestra el bloque `.rail-user` cuando hay sesión iniciada. Desde el 28/12/2026 se organiza en **una columna y tres filas**:
+El pie del rail (`.rail-foot` en `clases/Ui.php`) muestra el bloque `.rail-user` cuando hay sesión iniciada. Desde el 28/12/2026 (commit `f5b7318`) se organiza en **una columna y tres filas**:
 
 1. **Nombre** del usuario (`.rail-user-name`; si no tiene nombre cargado muestra el email). Ya no se corta con puntos suspensivos: el texto completo puede envolver en varias líneas.
 2. **Email** (`.rail-user-mail`), en tipografía monoespaciada.
