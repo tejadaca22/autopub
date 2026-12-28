@@ -248,15 +248,15 @@ Resultados esperados (ejemplo real de Autopub, tokens omitidos):
 - De la consulta 5 se copia el **`instagram_business_account.id`** → `META_IG_USER_ID`.
 - El **token de Instagram** (`META_IG_ACCESS_TOKEN`) se genera en el caso de uso de Instagram: **Casos de uso → Administrar mensajes y contenido en Instagram → API setup with Unified login / Configurar → Generar tokens de acceso → Agregar cuenta (fcodeins) → Generar token**. Ese token es el específico de Content Publishing; si no se configura, `config.php` usa `META_PAGE_ACCESS_TOKEN` como respaldo (puede o no alcanzar según el caso).
 - Para revisar los permisos y vencimiento de cualquier token: https://developers.facebook.com/tools/debug/accesstoken/ (pegarlo ahí; no compartirlo).
-- El token de usuario generado en el Explorador es de corta duración: sirve para **consultar** y para obtener el Page token; para producción guardar en `.env` los tokens indicados en la sección 4.
+- El token de usuario generado en el Explorador es de corta duración: sirve para **consultar** y para obtener el Page token; para producción guardar los tokens indicados en la sección 4 desde **Administración → Meta** (o, como respaldo, en el `.env` fuera de `public_html`).
 
 ---
 
 ## 4. Tokens e IDs
 
-| Variable `.env` | Qué es | Dónde se obtiene |
+| Constante / variable (respaldo `.env`) | Qué es | Dónde se obtiene |
 |---|---|---|
-| `META_API_VERSION` | Versión de Graph API (por defecto `v20.0`) | Manual |
+| `META_API_VERSION` (clave `meta_api_version`) | Versión de Graph API (por defecto `v20.0`); se edita en **Administración → General → Sistema** | Manual |
 | `META_PAGE_ID` | ID numérico de la Página de Facebook | `owned_pages` / `accounts` |
 | `META_PAGE_ACCESS_TOKEN` | Page Access Token de la Página | **Token de Usuario del sistema** (sección 2.3) o `owned_pages?fields=access_token` |
 | `META_IG_USER_ID` | ID de la cuenta de Instagram Business | Bloque Instagram del caso de uso o `GET /{page-id}?fields=instagram_business_account` |
@@ -269,12 +269,14 @@ En Autopub los tokens están **separados**:
 > Los tokens son credenciales sensibles: **nunca** se pegan en el chat, en el repo ni en documentación. Si se filtran, regenerarlos.
 > **Lo recomendado para producción es un token de Usuario del sistema** (sección 2.3), que no caduca. Los tokens del Explorador de Graph API o de un usuario normal pueden vencer (60 días o al expirar la sesión); si se usan como respaldo, regenerarlos y actualizar **Administración → Meta** o el `.env`.
 
-### 4.1 Configuración en el servidor (`.env`)
+### 4.1 Configuración (panel; `.env` solo como respaldo)
 
-Agregar al `.env`:
+Los valores de Meta se guardan en la tabla `configuracion` y se editan desde **Administración → Meta** (recomendado). Claves: `meta_page_id`, `meta_page_access_token`, `meta_ig_user_id`, `meta_ig_access_token`; la versión (`meta_api_version`) se edita en **Administración → General → Sistema**.
+
+`config.php` define las constantes (`META_API_VERSION`, `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`) con prioridad **tabla `configuracion` → variable del `.env`**. Desde que el panel guarda en la base, el `.env` queda solo con las credenciales de MySQL; las variables `META_*` del `.env` se mantienen únicamente como respaldo de instalaciones anteriores (se pueden migrar con **Administración → General → Migración → Importar del .env**):
 
 ```env
-# --- Meta Graph API (Facebook / Instagram: feed e historias) ---
+# --- Solo si venís de una instalación anterior (respaldo) ---
 META_API_VERSION=v20.0
 META_PAGE_ID=ID_DE_LA_PAGINA
 META_PAGE_ACCESS_TOKEN=TOKEN_DE_LA_PAGINA
@@ -282,18 +284,16 @@ META_IG_USER_ID=ID_DE_LA_CUENTA_IG
 META_IG_ACCESS_TOKEN=TOKEN_DE_IG
 ```
 
-**Ubicación recomendada del `.env`:** fuera de `public_html`, en `../autopub-config/.env` (o `../.env`). `config.php` busca en este orden:
+**Ubicación del `.env`:** fuera de `public_html`, en `../autopub-config/.env` (o `../.env`). `config.php` busca en este orden:
 1. `__DIR__ . '/../autopub-config/.env'`
 2. `__DIR__ . '/../.env'`
 3. `__DIR__ . '/.env'`
 
-Si el `.env` queda dentro de `public_html`, el deploy de Git de Hostinger puede borrarlo o pisarlo (fue la causa de errores tipo *"Falta META_PAGE_ID o META_PAGE_ACCESS_TOKEN"*). Ante cualquier falla rara de configuración, lo primero es verificar que el `.env` siga existiendo tras el redeploy.
-
-`config.php` ya define las constantes (`META_API_VERSION`, `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`). La plantilla está en `gitignore/config.example.php` y `gitignore/.env.example` (no se versionan).
+Si el `.env` queda dentro de `public_html`, el deploy de Git de Hostinger puede borrarlo o pisarlo (fue la causa de errores tipo *"Falta META_PAGE_ID o META_PAGE_ACCESS_TOKEN"*). Ahora la configuración de Meta vive en la base, así que un deploy no la borra; el `.env` solo debe conservar las credenciales de MySQL.
 
 ### 4.2 Renovar tokens desde la interfaz (`admin-meta.php`)
 
-Los tokens también se pueden guardar en la tabla `configuracion` desde **Administración → Meta** (`admin-meta.php`), que tiene prioridad sobre el `.env`:
+Los tokens se guardan en la tabla `configuracion` desde **Administración → Meta** (`admin-meta.php`):
 
 1. Generar el token nuevo: lo ideal es un **token de Usuario del sistema** (sección 2.3) con permisos de Página e Instagram; como respaldo, un token de usuario del Explorador con `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`, `instagram_basic` e `instagram_content_publish` y luego obtener el Page Access Token.
 2. En **Administración → Meta**, pegar el token en **“Nuevo token de Página (Facebook)”** y, si corresponde, en **“Nuevo token de Instagram”** (los campos vacíos conservan el valor actual; los tokens se muestran enmascarados).
@@ -461,7 +461,7 @@ Respuestas reales de éxito obtenidas:
 | Síntoma | Causa | Solución |
 |---|---|---|
 | `Imagen no encontrada` (HTTP 404) | El deploy de Hostinger borró `generado/` (está en `.gitignore`); la BD sigue diciendo `generado` | Regenerar las piezas desde `editar.php` (botón «Generar otro texto con IA») o resguardar `generado/` |
-| `Falta META_PAGE_ID o META_PAGE_ACCESS_TOKEN` / `Falta META_IG_USER_ID...` | `.env` borrado o vaciado por el redeploy | Restaurar `.env` y, idealmente, moverlo a `../autopub-config/.env` |
+| `Falta META_PAGE_ID o META_PAGE_ACCESS_TOKEN` / `Falta META_IG_USER_ID...` | Faltan los valores en la tabla `configuracion` y tampoco están en el `.env` (antes el redeploy borraba el `.env`) | Cargar IDs y tokens en **Administración → Meta** y guardar; si se usan variables de entorno como respaldo, dejar el `.env` en `../autopub-config/.env` (fuera de `public_html`) |
 | `MetaClient::postForm(): Argument #3 ($httpCode) must be of type int, null given` | Variable por referencia sin inicializar en PHP 8 estricto | Inicializar `$code = 0; $err = '';` antes de llamar a `postForm()`/`getJson()` |
 | IG: `Media ID is not available` (code 9007, subcode 2207027) | `media_publish` antes de que Meta termine de procesar el contenedor | Sondear `status_code` hasta `FINISHED` y reintentar `media_publish` (hasta 3 veces con pausa) |
 | FB: `OAuthException code 1` / `"An unknown error has occurred"` al publicar historia | Se intentó subir la imagen directo a `photo_stories` | Flujo en 2 pasos: `POST /{page-id}/photos` con `published=false` y luego `POST /{page-id}/photo_stories` con `photo_id` |
@@ -469,7 +469,7 @@ Respuestas reales de éxito obtenidas:
 | Rol de Instagram en **Pendiente** | La cuenta de Instagram no aceptó la invitación | Aceptarla en la app de Instagram → Apps y sitios web → Invitaciones para evaluadores |
 | Error de permisos al publicar en IG | Cuenta no profesional, no vinculada a la Página, o falta `instagram_content_publish` | Verificar cuenta Business/Creator vinculada y permisos del caso de uso |
 | Instagram rechaza la imagen | `image_url` no pública/HTTPS, formato incorrecto o aspecto inválido | Verificar que `APP_URL/generado/social/...` abra sin login; usar 1080×1920 historias y 1080×1080 feed |
-| Token de Página caducado | Los Page Access Token pueden expirar | Regenerar token desde el Explorador y actualizar `.env` o guardarlo desde **Administración → Meta** (`admin-meta.php`) |
+| Token de Página caducado | Los Page Access Token pueden expirar | Regenerar token desde el Explorador y actualizarlo en **Administración → Meta** (`admin-meta.php`); en su defecto, actualizar la variable de respaldo en el `.env` |
 | `(#200) The permission(s) publish_actions are not available. It has been deprecated` al publicar en una Página | Se está usando el token de Usuario del sistema directo contra `/page-id/photos`; Meta exige el Page access token | `MetaClient::obtenerPageAccessToken()` canjea el token por el Page token automáticamente antes de publicar en Facebook |
 | `Error validating access token: Session has expired on ...` | Meta invalidó la sesión del token. Aunque el depurador diga «Nunca vence», un Page token generado con un usuario normal puede vencer cuando expira la sesión de ese usuario (o a los 60 días del token de larga duración) | Generar tokens nuevos y pegarlos en **Administración → Meta** → **Probar conexión** → **Guardar credenciales** (tienen prioridad sobre el `.env`). Para que no vuelva a pasar, usar un **Usuario del sistema** de Business Manager (sección 2.3) |
 | `No hay permisos disponibles. Asigna un rol de app al usuario del sistema o selecciona otra app para continuar.` al generar token | El usuario del sistema no tiene la app asignada como activo (rol en la app) | Asignar la app al usuario del sistema con **Control total** (Asignar activos → Apps, o Apps → app → Asignar personas) y regenerar |
@@ -478,7 +478,7 @@ Respuestas reales de éxito obtenidas:
 
 ## 9. Lecciones aprendidas / recomendaciones
 
-1. **`.env` fuera de `public_html`**: en Hostinger el deploy de Git puede borrar archivos no versionados dentro del docroot. `config.php` ya prioriza `../autopub-config/.env`; también conviene mover/versionar lo mínimo y revisar tras cada deploy que el `.env` siga ahí.
+1. **Configuración en la base, `.env` mínimo fuera de `public_html`**: en Hostinger el deploy de Git puede borrar archivos no versionados dentro del docroot. Por eso los tokens y demás ajustes viven en la tabla `configuracion` (se editan en el panel y no se pierden en un deploy) y el `.env` queda solo con las credenciales de MySQL en `../autopub-config/.env` (fuera de `public_html`). Las variables `META_*` del `.env` solo se conservan como respaldo de instalaciones anteriores.
 2. **`generado/` también se pierde en cada redeploy**: las imágenes no están en Git. Opciones: (a) regenerarlas tras desplegar, (b) guardar las imágenes en una carpeta persistente fuera del deploy (y servirla por symlink/config), o (c) excluir `generado/` del proceso de deploy. Mientras tanto, después de cada redeploy hay que regenerar las piezas que se quieran publicar.
 3. **Una sola app de Meta** alcanza para feed e historias de Facebook e Instagram; no hace falta una app por caso.
 4. **Tokens separados** (Page vs IG) facilitan el diagnóstico; `META_IG_ACCESS_TOKEN` con fallback a `META_PAGE_ACCESS_TOKEN` mantiene compatibilidad.
@@ -500,8 +500,8 @@ Respuestas reales de éxito obtenidas:
 - [ ] Crear un **Usuario del sistema** en Business Manager y asignarle Página (Control total), cuenta de Instagram (Control total) y app (Control total) — sección 2.3.
 - [ ] **Generar token** del usuario del sistema → app → vencimiento **Nunca** → permisos de Página e Instagram. Verificar en el depurador: System User, Válido, Caducidad Nunca.
 - [ ] Obtener los IDs: `META_PAGE_ID`, `META_IG_USER_ID` (con el Explorador: `me/businesses` → `{business-id}/owned_pages?fields=id,name,access_token` → `{page-id}?fields=instagram_business_account{id,username}`, o desde Business Manager).
-- [ ] Cargar el token de Usuario del sistema como `META_PAGE_ACCESS_TOKEN` y `META_IG_ACCESS_TOKEN` (o desde **Administración → Meta** → **Probar conexión** → **Guardar credenciales**).
-- [ ] Guardar todo en `.env` **fuera de `public_html`** y cargar las constantes en tu configuración.
+- [ ] Cargar el token de Usuario del sistema como `META_PAGE_ACCESS_TOKEN` y `META_IG_ACCESS_TOKEN` en **Administración → Meta** → **Probar conexión** → **Guardar credenciales** (se guarda en la tabla `configuracion`).
+- [ ] Dejar el `.env` solo con las credenciales de MySQL, **fuera de `public_html`** (`../autopub-config/.env`); las variables `META_*` en `.env` son solo respaldo para instalaciones anteriores.
 - [ ] Servir las imágenes desde una URL pública HTTPS (aspecto y pesos correctos).
 - [ ] Implementar los 4 flujos (feed FB, historia FB en 2 pasos, feed IG, historia IG con polling + reintento 9007) y devolver `success/http_code/error/response/id`.
 - [ ] Guardar el ID publicado y marcar la pieza como publicada; registrar log.
@@ -517,7 +517,9 @@ Respuestas reales de éxito obtenidas:
 | `publicar-feed.php` | Endpoint JSON para publicar feed (FB/IG) |
 | `publicar-historia.php` | Endpoint JSON para publicar historias (FB/IG) |
 | `editar.php` | Acción `publicar_meta_<red>` y botones «Publicar en …» |
-| `config.php` | Constantes `META_*` y carga de `.env` (prioriza fuera de `public_html`) |
-| `gitignore/config.example.php` | Plantilla de configuración con `META_*` |
-| `gitignore/.env.example` | Plantilla de variables de entorno (no versionada) |
+| `config.php` | Constantes `META_*` con prioridad tabla `configuracion` → `.env` (respaldo) → default; `.env` de MySQL priorizado fuera de `public_html` |
+| `admin-meta.php` | Pantalla **Administración → Meta** para guardar/probar IDs y tokens de Página e Instagram |
+| `admin-general.php` | Pantalla **Administración → General** (versión de Meta API en Sistema y migración del `.env`) |
+| `gitignore/config.example.php` | Plantilla de `config.php` (copia del repo) |
+| `gitignore/.env.example` | Plantilla del `.env` mínimo (solo `DB_*`, no versionada) |
 | `md/META-GRAPH-API.md` | Esta documentación |

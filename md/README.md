@@ -15,7 +15,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 - **Publicación directa en Meta (sin Make/n8n)**: Facebook e Instagram, tanto **feed** como **historias (Stories)**, vía Meta Graph API desde `editar.php` o por endpoints JSON (`publicar-feed.php`, `publicar-historia.php`). Ver [`META-GRAPH-API.md`](META-GRAPH-API.md).
 - **Entrega a automatizaciones**: Paquete ZIP descargable (imágenes + CSV) + webhook para Make/n8n (LinkedIn sigue usando Make).
 - **Cron Jobs**: Limpieza de temporales, reintentos de publicación fallida y mantenimiento de logs.
-- **Administración**: subpáginas para editar los **prompts de IA** por canal (Blog, Facebook, Instagram, LinkedIn) con placeholders y para administrar las **API Keys** de IA (texto e imágenes).
+- **Administración**: subpáginas para editar los **prompts de IA** por canal, las **API Keys** de IA, **SMTP/Blogger**, **Webhook**, **Meta** y **General** (blog, hosting, modelos OpenRouter, versión de Meta y migración del `.env`).
 - **Estado por oferta en el listado**: indica si el artículo está publicado en el blog y en qué redes (FB, IG, LI) ya se publicó, con filtro y orden.
 
 ---
@@ -35,7 +35,7 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 ├── publicar-historia.php    # Publicación directa de historias de Facebook/Instagram
 ├── webhook-make.php         # Endpoint opcional para Make / n8n / otros
 ├── cron.php                 # Tareas programadas (llamar desde Hostinger Cron Jobs)
-├── config.php               # Carga de .env, constantes, conexión PDO (crear desde config.example.php)
+├── config.php               # Configuración central (viene en el repo): lee .env (MySQL) y la tabla configuracion
 ├── .htaccess                # Protección de carpetas sensibles
 ├── clases/
 │   ├── OpenRouterClient.php # IA: visión (extraer) + texto (artículo blog y copia por red)
@@ -70,11 +70,13 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 4. **Publicar en blog** → envía el artículo por SMTP a la dirección secreta de Blogger → busca la URL pública en el feed → la inyecta automáticamente en las copias de redes.
 5. **Publicar en redes** → botón **"Publicar"** en cada pestaña: Facebook e Instagram (feed e historias) publican directo por Meta Graph API y marcan la pieza como publicada; **LinkedIn** sigue con Make. Cuando hay URL pública guardada (`url_publicada`), aparece **"Ver ↗"** para abrir la publicación y en la cabecera se muestran los accesos **Blog / FB / IG / LI**. También existe entrega automatizada vía `descargar.php` / `webhook-make.php`.
 6. **Listado** (`index.php`) → buscador por columna (Puesto, Empresa, Fecha, Acciones), columna **Estado** con chips Blog / FB / IG / LI (verde = publicado, ámbar = blog listo como borrador, gris = sin publicar) + filtro por estado (todos, blog publicado, alguna red, completo, sin publicar) y orden ascendente/descendente por columna. Selección múltiple con checkboxes para **Eliminar lote**. Clic en la fila abre `editar.php`. Eliminar (individual o en lote) borra la oferta, su publicación, sus piezas y los archivos de imagen asociados.
-7. **Administración** → grupo en el menú lateral con cuatro subpáginas (documentación completa en [`ADMIN-PANEL.md`](ADMIN-PANEL.md)):
+7. **Administración** → grupo en el menú lateral con seis subpáginas (documentación completa en [`ADMIN-PANEL.md`](ADMIN-PANEL.md)):
    - `admin-prompts.php`: edita el prompt de cada canal (Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagram) en pestañas, con editor en 2 columnas (instrucciones + **Prompt final** sincronizado en vivo), placeholders en una sola fila con scroll horizontal y botón para restaurar el predeterminado.
    - `admin-api.php`: pestañas **Texto** e **Imágenes**, claves enmascaradas en 2 columnas, estado (**Correcto / Con error / Sin configurar**), modelo actual (`OPENROUTER_MODEL_TEXT` / **PHP GD**) y botón **Probar conexión** en Texto.
    - `admin-meta.php`: pestañas **Facebook**, **Instagram** e **Instructivo**; guarda/actualiza los IDs y tokens de Meta (`META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`) en la tabla `configuracion` con prioridad sobre el `.env`. Muestra estado (**Correcto / Con error / Sin configurar**), **Conexión: Meta Graph API**, botón **Probar conexión** y una pestaña con el instructivo para obtener los tokens con Usuario del sistema.
    - `admin-webhook.php`: configura la URL y el secreto HMAC de Make/n8n en 2 columnas, con placeholders de guía y validación de URL.
+   - `admin-smtp.php`: configura servidor SMTP, puerto, seguridad (SSL/TLS/sin cifrado), usuario, contraseña y correo secreto de Blogger, con estado y botón **Probar conexión**.
+   - `admin-general.php`: pestañas **Blog** (URL del blog y del feed), **Sistema** (URL del hosting, modelos de texto y visión de OpenRouter, URL base, versión de Meta API y datos de la base en solo lectura) y **Migración** (importa a la tabla los valores que todavía estén en el `.env`).
 
 ---
 
@@ -85,52 +87,28 @@ Sistema web para leer fotografías de ofertas laborales, generar artículos SEO 
 - Entrar a **phpMyAdmin** → Importar `gitignore/database.sql` (crea 5 tablas; `configuracion` también se crea sola en el primer uso).
 
 ### 2. Archivos de configuración
-```bash
-# En la raíz de public_html/
-cp gitignore/config.example.php config.php
-cp gitignore/.env.example .env
-```
 
-Editar **`config.php`** con tus credenciales de base de datos (DB_HOST, DB_NAME, DB_USER, DB_PASS, DB_PORT).
+`config.php` ya viene en el repositorio (no se copia). Solo hay que crear el **`.env` mínimo** con las credenciales de MySQL, preferentemente **fuera de `public_html`** (Hostinger → Gestor de archivos → `../autopub-config/.env`):
 
-Editar **`.env`** con TODAS las variables:
 ```env
-# Base de datos
 DB_HOST=localhost
-DB_NAME=autopub
+DB_NAME=tu_base_de_datos
 DB_USER=tu_usuario_db
 DB_PASS=tu_password_db
 DB_PORT=3306
-
-# OpenRouter (crear cuenta en openrouter.ai y generar API key)
-OPENROUTER_API_KEY=sk-or-xxxxxxxxxxxx
-OPENROUTER_MODEL_VISION=google/gemini-1.5-flash
-OPENROUTER_MODEL_TEXT=openai/gpt-4o-mini
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-
-# SMTP de Hostinger (Correo corporativo o SMTP del hosting)
-SMTP_HOST=smtp.tudominio.com
-SMTP_PORT=465
-SMTP_USER=tu_correo@tudominio.com
-SMTP_PASS=tu_password_smtp
-SMTP_SECURE=ssl
-
-# Blogger - Configuración > Otro > Publicar por correo electrónico
-BLOGGER_EMAIL_SECRETO=cta2022.abc123@blogger.com
-BLOG_URL=https://cta2022.blogspot.com/
-BLOG_FEED_URL=https://cta2022.blogspot.com/feeds/posts/default
-
-# Webhook opcional (Make / n8n)
-WEBHOOK_URL=https://hooks.make.com/tu_webhook_aqui
-WEBHOOK_SECRET=tu_secreto_opcional
 ```
 
+El `.env` es **solo** para esas 5 credenciales (sin ellas no hay conexión a la base). Todo lo demás se configura desde el panel **Administración** y se guarda en la tabla `configuracion` (se crea sola en el primer uso).
+
+**Si venís de una instalación anterior con todo el `.env`:** subí el código nuevo y entrá a **Administración → General → Migración → Importar del .env**. Eso copia a la base las variables que falten (SMTP, OpenRouter, blog, webhook, Meta) sin pisar lo ya guardado ni tocar las `DB_*`. Después dejá en el `.env` solo las 5 líneas de MySQL.
+
 ### 3. Configurar Blogger "Publicar por correo"
-1. En Blogger: **Configuración → Otro → Publicar por correo electrónico**
-2. Crear/ver la dirección secreta (ej. `cta2022.abc123@blogger.com`)
-3. Elegir: **"Publicar como borrador"** (recomendado para revisar antes) o "Publicar directamente"
-4. Copiar esa dirección a `.env` → `BLOGGER_EMAIL_SECRETO`
-5. Poner la URL del feed en `.env` → `BLOG_FEED_URL` (formato: `https://tublog.blogspot.com/feeds/posts/default`)
+
+1. En Blogger: **Configuración → Otro → Publicar por correo electrónico**.
+2. Crear/ver la dirección secreta (ej. `cta2022.abc123@blogger.com`).
+3. Elegir: **"Publicar como borrador"** (recomendado para revisar antes) o "Publicar directamente".
+4. Entrar a **Administración → SMTP**: cargar servidor, puerto, seguridad (SSL/TLS), usuario, contraseña y pegar la dirección secreta de Blogger en **Correo de Blogger** → **Guardar SMTP** → **Probar conexión**.
+5. En **Administración → General → Blog** cargar la URL del blog y la URL del feed (`https://tublog.blogspot.com/feeds/posts/default`).
 
 ### 4. Subir archivos al hosting
 Subir **todo el contenido** a `public_html/` **EXCEPTO**:
@@ -160,7 +138,9 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 
 ---
 
-## Variables de entorno (.env) - Referencia completa
+## Configuración: `.env` mínimo y tabla `configuracion`
+
+### `.env` (solo credenciales de MySQL)
 
 | Variable | Descripción | Ejemplo |
 |----------|-------------|---------|
@@ -169,25 +149,29 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 | `DB_USER` | Usuario BD | `u1234567_autopub` |
 | `DB_PASS` | Password BD | `********` |
 | `DB_PORT` | Puerto MySQL | `3306` |
-| `OPENROUTER_API_KEY` | Key de OpenRouter | `sk-or-xxx` |
-| `OPENROUTER_MODEL_VISION` | Modelo visión | `google/gemini-1.5-flash` |
-| `OPENROUTER_MODEL_TEXT` | Modelo texto | `openai/gpt-4o-mini` |
-| `OPENROUTER_BASE_URL` | URL API OpenRouter | `https://openrouter.ai/api/v1` |
-| `SMTP_HOST` | Servidor SMTP | `smtp.tudominio.com` |
-| `SMTP_PORT` | Puerto SMTP | `465` |
-| `SMTP_USER` | Usuario SMTP | `correo@tudominio.com` |
-| `SMTP_PASS` | Password SMTP | `********` |
-| `SMTP_SECURE` | `ssl` o `tls` | `ssl` |
-| `BLOGGER_EMAIL_SECRETO` | Email secreto Blogger | `blog.secreto@blogger.com` |
-| `BLOG_URL` | URL del blog | `https://cta2022.blogspot.com/` |
-| `BLOG_FEED_URL` | Feed Atom del blog | `https://cta2022.blogspot.com/feeds/posts/default` |
-| `WEBHOOK_URL` | URL webhook Make/n8n (también configurable en Administración → Webhook) | `https://hooks.make.com/...` |
-| `WEBHOOK_SECRET` | Secreto HMAC (también configurable en Administración → Webhook) | `secreto123` |
-| `META_API_VERSION` | Versión de Meta Graph API | `v20.0` |
-| `META_PAGE_ID` | ID de la Página de Facebook | `101356978670742` |
-| `META_PAGE_ACCESS_TOKEN` | Page Access Token (feed e historias de Facebook) | `EAA...` |
-| `META_IG_USER_ID` | ID de la cuenta de Instagram Business | `17841445726861569` |
-| `META_IG_ACCESS_TOKEN` | Token de Instagram Content Publishing (fallback: `META_PAGE_ACCESS_TOKEN`) | `EAA...` |
+
+Por decisión del proyecto, las credenciales de MySQL se editan solo en el `.env` del hosting (no desde el panel): sin conexión a la base no se puede leer la tabla `configuracion`.
+
+### Resto de la configuración (tabla `configuracion`, desde el panel)
+
+| Concepto | Clave en `configuracion` | Pantalla del panel | Respaldo en `.env` (instalaciones viejas) |
+|----------|--------------------------|--------------------|-------------------------------------------|
+| API Key texto | `ia_api_key_texto` | APIs de IA → Texto | `OPENROUTER_API_KEY` |
+| API Key imágenes | `ia_api_key_imagen` | APIs de IA → Imágenes | — |
+| Modelo de texto | `openrouter_model_texto` | General → Sistema | `OPENROUTER_MODEL_TEXT` |
+| Modelo de visión | `openrouter_model_vision` | General → Sistema | `OPENROUTER_MODEL_VISION` |
+| URL base OpenRouter | `openrouter_base_url` | General → Sistema | `OPENROUTER_BASE_URL` |
+| SMTP | `smtp_host`, `smtp_port`, `smtp_user`, `smtp_pass`, `smtp_secure` | SMTP | `SMTP_*` |
+| Correo de Blogger | `blogger_email_secreto` | SMTP | `BLOGGER_EMAIL_SECRETO` |
+| Blog | `blog_url`, `blog_feed_url` | General → Blog | `BLOG_URL`, `BLOG_FEED_URL` |
+| URL del hosting | `hosting_url` | General → Sistema | `HOSTING_URL` (si falta se detecta del request) |
+| Webhook | `webhook_url`, `webhook_secret` | Webhook | `WEBHOOK_URL`, `WEBHOOK_SECRET` |
+| Meta API | `meta_api_version` | General → Sistema | `META_API_VERSION` |
+| Meta Página | `meta_page_id`, `meta_page_access_token` | Meta → Facebook | `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN` |
+| Meta Instagram | `meta_ig_user_id`, `meta_ig_access_token` | Meta → Instagram | `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN` |
+| Prompts | `prompt_<canal>` | Prompts de IA | — |
+
+> `config.php` define las constantes con prioridad **tabla `configuracion` → variable del `.env` (respaldo) → valor por defecto**. El panel de cada pantalla muestra en **Almacenamiento actual** si el valor vigente está en `phpMyAdmin · tabla configuracion` o en `archivo .env` (respaldo).
 
 > Los `META_*` también pueden guardarse desde **Administración → Meta** (`admin-meta.php`), con botón **Probar conexión**. Si un token caduca (`Session has expired`), se actualiza ahí sin tocar el `.env`.
 
@@ -260,7 +244,7 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 ## Seguridad
 
 - `.htaccess` bloquea acceso directo a: `clases/`, `gitignore/`, `logs/`, `temp/`, `uploads/originals/`, `generado/`, `config.php`, `.env`, `database.sql`.
-- `.env` y `config.php` están en `.gitignore` → **nunca se suben a GitHub**.
+- `.env` está en `.gitignore` → **nunca se sube a GitHub** (solo contiene las credenciales de MySQL; el resto vive en la tabla `configuracion`).
 - Las imágenes subidas se guardan con nombres únicos (`oferta_<hash>.jpg`).
 - SMTP usa autenticación LOGIN sobre SSL/TLS.
 
@@ -273,7 +257,7 @@ Esto limpia temporales, reintenta publicaciones fallidas y mantiene logs limpios
 | Problema | Causa probable | Solución |
 |----------|----------------|----------|
 | "Error de cURL: 60" | SSL certificado | Verificar `OPENROUTER_BASE_URL` y que el hosting tenga CA certs actualizados |
-| "SMTP connect failed" | Credenciales SMTP | Revisar `SMTP_HOST`, `SMTP_PORT` (465 SSL / 587 TLS), usuario y pass en Hostinger |
+| "SMTP connect failed" | Credenciales SMTP | Revisar en **Administración → SMTP** servidor, puerto (465 SSL / 587 TLS), seguridad, usuario y contraseña; usar **Probar conexión**. |
 | "Blogger no publica" | Email secreto incorrecto | Regenerar en Blogger → Configuración > Publicar por correo |
 | "Feed no devuelve URL" | Feed bloqueado o title distinto | Verificar `BLOG_FEED_URL`; el match es por título |
 | "Imágenes no se generan" | PHP GD no instalado | En Hostinger: PHP Selector → extensiones → activar `gd` |
@@ -431,14 +415,16 @@ Verificación: `FINAL DEPTH: 0`, `php -l` OK en `editar.php` y `subir.php`; prob
 
 ## Administración de IA y credenciales
 
-> Documentación completa de las 4 pantallas (pestañas, campos, estados y comportamiento): [`ADMIN-PANEL.md`](ADMIN-PANEL.md).
+> Documentación completa de las 6 pantallas (pestañas, campos, estados y comportamiento): [`ADMIN-PANEL.md`](ADMIN-PANEL.md).
 
 ### Menú lateral
-Grupo **Administración** con cuatro subpáginas:
+Grupo **Administración** con seis subpáginas:
 - **Prompts de IA** (`admin-prompts.php`)
 - **APIs de IA** (`admin-api.php`)
 - **Webhook** (`admin-webhook.php`)
 - **Meta** (`admin-meta.php`)
+- **SMTP** (`admin-smtp.php`)
+- **General** (`admin-general.php`)
 
 Todas usan el sistema visual Autopub (pestañas y paneles `.tabs-wrap` / `.tab-panels`), encabezado limpio sin subtítulo ni botones de acceso rápido, y campos en 2 columnas.
 
@@ -490,6 +476,6 @@ Todas usan el sistema visual Autopub (pestañas y paneles `.tabs-wrap` / `.tab-p
 
 Si tenés problemas en la instalación:
 1. Revisá `logs/app.log` y `logs/cron.log` en el servidor.
-2. Verificá que todas las variables de `.env` estén completas.
+2. Verificá que el `.env` tenga las 5 credenciales de MySQL (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_PORT`) y que el resto esté configurado en el panel (SMTP, APIs de IA, Webhook, Meta, General).
 3. Probá el SMTP con un script simple de prueba.
 4. Comprobá que la API Key de OpenRouter tenga créditos y acceso a los modelos indicados.

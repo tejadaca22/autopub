@@ -40,10 +40,10 @@ class Mailer
     public function enviar(string $to, string $subject, string $html, array $adjuntos = []): array
     {
         if ($this->host === '' || $this->user === '' || $this->pass === '') {
-            return ['success' => false, 'error' => 'SMTP no configurado en .env', 'response' => null];
+            return ['success' => false, 'error' => 'SMTP no configurado (Administración → SMTP)', 'response' => null];
         }
         if ($to === '') {
-            return ['success' => false, 'error' => 'Destinatario (BLOGGER_EMAIL_SECRETO) vacío en .env', 'response' => null];
+            return ['success' => false, 'error' => 'Destinatario (BLOGGER_EMAIL_SECRETO) vacío (Administración → SMTP)', 'response' => null];
         }
 
         $boundary = '=_autopub_' . md5(uniqid((string)mt_rand(), true));

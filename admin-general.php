@@ -1,0 +1,410 @@
+<?php
+// ============================================
+// Autopub - Administración · General
+// Blog, sistema (hosting, modelos OpenRouter, versión Meta) y migración del .env.
+// Todo se guarda en la tabla configuracion. Las credenciales de MySQL quedan en el .env.
+// ============================================
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/clases/Ajustes.php';
+require_once __DIR__ . '/clases/Ui.php';
+
+$mensaje = '';
+$tipoMensaje = '';
+
+// Estado de la tabla de configuración
+$dbOk = true;
+$dbError = '';
+try {
+    ajustes_tabla_asegurar();
+} catch (Throwable $e) {
+    $dbOk = false;
+    $dbError = $e->getMessage();
+}
+
+// ------------------------------------------------------------------
+// Acciones POST
+// ------------------------------------------------------------------
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $accion = (string)($_POST['accion'] ?? '');
+
+    if ($accion === 'guardar_blog') {
+        $blogUrl = trim((string)($_POST['blog_url'] ?? ''));
+        $blogFeedUrl = trim((string)($_POST['blog_feed_url'] ?? ''));
+
+        try {
+            if (!$dbOk) {
+                throw new RuntimeException('la tabla de configuración no está disponible.');
+            }
+
+            $errorValidacion = '';
+            if ($blogUrl !== '' && !ajustes_webhook_url_valida($blogUrl)) {
+                $errorValidacion = 'La URL del blog debe empezar con http:// o https:// e incluir un dominio válido.';
+            } elseif ($blogFeedUrl !== '' && !ajustes_webhook_url_valida($blogFeedUrl)) {
+                $errorValidacion = 'La URL del feed debe empezar con http:// o https:// e incluir un dominio válido.';
+            }
+
+            if ($errorValidacion !== '') {
+                $mensaje = $errorValidacion;
+                $tipoMensaje = 'error';
+            } else {
+                $cambios = [];
+                if ($blogUrl !== '') {
+                    ajustes_set(AJUSTES_CLAVE_BLOG_URL, rtrim($blogUrl, '/') . '/');
+                    $cambios[] = 'URL del blog actualizada';
+                }
+                if ($blogFeedUrl !== '') {
+                    ajustes_set(AJUSTES_CLAVE_BLOG_FEED_URL, $blogFeedUrl);
+                    $cambios[] = 'URL del feed actualizada';
+                }
+
+                if (!$cambios) {
+                    header('Location: admin-general.php?msg=sin_cambios&tab=blog');
+                    exit;
+                }
+
+                logEvent('admin_general', implode('; ', $cambios));
+                header('Location: admin-general.php?msg=guardado&tab=blog');
+                exit;
+            }
+        } catch (Throwable $e) {
+            $mensaje = 'No se pudo guardar la configuración del blog: ' . $e->getMessage();
+            $tipoMensaje = 'error';
+        }
+    } elseif ($accion === 'guardar_sistema') {
+        $hostingUrl = trim((string)($_POST['hosting_url'] ?? ''));
+        $modeloTexto = trim((string)($_POST['modelo_texto'] ?? ''));
+        $modeloVision = trim((string)($_POST['modelo_vision'] ?? ''));
+        $openrouterBase = trim((string)($_POST['openrouter_base_url'] ?? ''));
+        $metaVersion = trim((string)($_POST['meta_api_version'] ?? ''));
+
+        try {
+            if (!$dbOk) {
+                throw new RuntimeException('la tabla de configuración no está disponible.');
+            }
+
+            $errorValidacion = '';
+            if ($hostingUrl !== '' && !ajustes_webhook_url_valida($hostingUrl)) {
+                $errorValidacion = 'La URL del hosting debe empezar con http:// o https:// e incluir un dominio válido.';
+            } elseif ($openrouterBase !== '' && !ajustes_webhook_url_valida($openrouterBase)) {
+                $errorValidacion = 'La URL base de OpenRouter debe empezar con http:// o https:// e incluir un dominio válido.';
+            } elseif ($metaVersion !== '' && !preg_match('/^v\d+\.\d+$/', $metaVersion)) {
+                $errorValidacion = 'La versión de Meta API debe tener el formato v20.0.';
+            }
+
+            if ($errorValidacion !== '') {
+                $mensaje = $errorValidacion;
+                $tipoMensaje = 'error';
+            } else {
+                $cambios = [];
+                if ($hostingUrl !== '') {
+                    ajustes_set(AJUSTES_CLAVE_HOSTING_URL, rtrim($hostingUrl, '/'));
+                    $cambios[] = 'URL del hosting actualizada';
+                }
+                if ($modeloTexto !== '') {
+                    ajustes_set(AJUSTES_CLAVE_MODEL_TEXTO, $modeloTexto);
+                    $cambios[] = 'Modelo de texto actualizado';
+                }
+                if ($modeloVision !== '') {
+                    ajustes_set(AJUSTES_CLAVE_MODEL_VISION, $modeloVision);
+                    $cambios[] = 'Modelo de visión actualizado';
+                }
+                if ($openrouterBase !== '') {
+                    ajustes_set(AJUSTES_CLAVE_OPENROUTER_BASE, rtrim($openrouterBase, '/'));
+                    $cambios[] = 'URL base de OpenRouter actualizada';
+                }
+                if ($metaVersion !== '') {
+                    ajustes_set(AJUSTES_CLAVE_META_API_VERSION, $metaVersion);
+                    $cambios[] = 'Versión de Meta API actualizada';
+                }
+
+                if (!$cambios) {
+                    header('Location: admin-general.php?msg=sin_cambios&tab=sistema');
+                    exit;
+                }
+
+                logEvent('admin_general', implode('; ', $cambios));
+                header('Location: admin-general.php?msg=guardado&tab=sistema');
+                exit;
+            }
+        } catch (Throwable $e) {
+            $mensaje = 'No se pudo guardar la configuración del sistema: ' . $e->getMessage();
+            $tipoMensaje = 'error';
+        }
+    } elseif ($accion === 'importar_env') {
+        try {
+            if (!$dbOk) {
+                throw new RuntimeException('la tabla de configuración no está disponible.');
+            }
+            $resultado = ajustes_importar_env();
+            logEvent('admin_general', 'Importación del .env: ' . count($resultado['importadas']) . ' variables importadas');
+            header('Location: admin-general.php?msg=importado&tab=migracion&n=' . count($resultado['importadas']) . '&e=' . count($resultado['existentes']));
+            exit;
+        } catch (Throwable $e) {
+            $mensaje = 'No se pudo importar el .env: ' . $e->getMessage();
+            $tipoMensaje = 'error';
+        }
+    } else {
+        $mensaje = 'Acción no reconocida.';
+        $tipoMensaje = 'error';
+    }
+}
+
+// Mensajes flash
+if (isset($_GET['msg'])) {
+    if ($_GET['msg'] === 'guardado') {
+        $mensaje = 'Configuración guardada. Las próximas ejecuciones usarán estos valores.';
+        $tipoMensaje = 'exito';
+    } elseif ($_GET['msg'] === 'sin_cambios') {
+        $mensaje = 'No ingresaste ningún dato nuevo.';
+        $tipoMensaje = 'error';
+    } elseif ($_GET['msg'] === 'importado') {
+        $n = (int)($_GET['n'] ?? 0);
+        $e = (int)($_GET['e'] ?? 0);
+        $mensaje = "Importación del .env: {$n} valores copiados a la tabla configuracion"
+            . ($e > 0 ? " ({$e} ya existían y no se pisaron)" : '')
+            . '. Ya podés dejar en el .env solo las credenciales DB_*.';
+        $tipoMensaje = $n > 0 ? 'exito' : 'error';
+        if ($n === 0 && $e === 0) {
+            $mensaje = 'El .env no tiene variables para importar (o no se encontró el archivo).';
+        }
+    }
+}
+
+// Variables del .env que todavía no están en la base de datos
+$envArchivo = config_env_archivo();
+$envRuta = config_env_ruta();
+$envPendientes = [];
+$envYaEnBd = [];
+foreach (ajustes_mapa_env() as $varEnv => $claveBd) {
+    if (trim((string)($envArchivo[$varEnv] ?? '')) === '') {
+        continue;
+    }
+    if (trim(ajustes_get($claveBd)) !== '') {
+        $envYaEnBd[] = $varEnv;
+    } else {
+        $envPendientes[] = $varEnv;
+    }
+}
+
+// Orígenes para "Almacenamiento actual"
+$blogUrlOrigen = ajustes_origen_config(AJUSTES_CLAVE_BLOG_URL, 'BLOG_URL');
+$blogFeedOrigen = ajustes_origen_config(AJUSTES_CLAVE_BLOG_FEED_URL, 'BLOG_FEED_URL');
+$hostingOrigen = ajustes_origen_config(AJUSTES_CLAVE_HOSTING_URL, 'HOSTING_URL');
+$modeloTextoOrigen = ajustes_origen_config(AJUSTES_CLAVE_MODEL_TEXTO, 'OPENROUTER_MODEL_TEXT');
+$modeloVisionOrigen = ajustes_origen_config(AJUSTES_CLAVE_MODEL_VISION, 'OPENROUTER_MODEL_VISION');
+$openrouterBaseOrigen = ajustes_origen_config(AJUSTES_CLAVE_OPENROUTER_BASE, 'OPENROUTER_BASE_URL');
+$metaVersionOrigen = ajustes_origen_config(AJUSTES_CLAVE_META_API_VERSION, 'META_API_VERSION');
+
+$tabInicial = (string)($_GET['tab'] ?? 'blog');
+if (!in_array($tabInicial, ['blog', 'sistema', 'migracion'], true)) {
+    $tabInicial = 'blog';
+}
+
+ui_start(
+    'Autopub · General',
+    'admin-general',
+    '',
+    'General',
+    '',
+    '',
+    'title-sm'
+);
+?>
+
+<?php if ($mensaje): ?>
+    <div class="alert <?= $tipoMensaje === 'exito' ? 'success' : 'error' ?>"><?= h($mensaje) ?></div>
+<?php endif; ?>
+
+<?php if (!$dbOk): ?>
+    <div class="alert error">
+        No se pudo preparar la tabla de configuración: <?= h($dbError) ?>
+        <br>Ejecutá este SQL en phpMyAdmin y recargá la página:
+        <pre class="sql-box">CREATE TABLE IF NOT EXISTS `configuracion` (
+  `clave` VARCHAR(100) NOT NULL,
+  `valor` LONGTEXT DEFAULT NULL,
+  `actualizado_en` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`clave`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;</pre>
+    </div>
+<?php endif; ?>
+
+<div class="tabs-wrap">
+    <nav class="tabs" role="tablist" aria-label="Configuración general">
+        <button class="tab-btn<?= $tabInicial === 'blog' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabInicial === 'blog' ? 'true' : 'false' ?>" data-tab="blog">Blog</button>
+        <button class="tab-btn<?= $tabInicial === 'sistema' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabInicial === 'sistema' ? 'true' : 'false' ?>" data-tab="sistema">Sistema</button>
+        <button class="tab-btn<?= $tabInicial === 'migracion' ? ' active' : '' ?>" type="button" role="tab" aria-selected="<?= $tabInicial === 'migracion' ? 'true' : 'false' ?>" data-tab="migracion">Migración</button>
+    </nav>
+</div>
+
+<div class="tab-panels">
+    <div class="tab-panel<?= $tabInicial === 'blog' ? ' active' : '' ?>" id="panel-blog">
+        <div class="panel-head">
+            <h2 class="panel-title">Blog</h2>
+            <span class="panel-meta">Blogger</span>
+        </div>
+
+        <form method="post" action="admin-general.php">
+            <div class="grid-2">
+                <div class="field">
+                    <label class="label">URL del blog actual</label>
+                    <div class="api-key-value"><?= h(BLOG_URL) ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="blog_url">URL del blog nueva</label>
+                    <input class="input" type="url" id="blog_url" name="blog_url" autocomplete="off"
+                        placeholder="ej. https://cta2022.blogspot.com/">
+                </div>
+                <div class="field">
+                    <label class="label">URL del feed actual</label>
+                    <div class="api-key-value"><?= h(BLOG_FEED_URL) ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="blog_feed_url">URL del feed nueva</label>
+                    <input class="input" type="url" id="blog_feed_url" name="blog_feed_url" autocomplete="off"
+                        placeholder="ej. https://cta2022.blogspot.com/feeds/posts/default">
+                </div>
+            </div>
+
+            <div class="form-actions" style="margin-top:18px;">
+                <button type="submit" name="accion" value="guardar_blog" class="btn btn-primary"<?= $dbOk ? '' : ' disabled' ?>>Guardar blog</button>
+            </div>
+        </form>
+
+        <p class="hint" style="margin-top:16px;">
+            <strong>Almacenamiento actual</strong><br>
+            URL del blog: <?= h(ajustes_ubicacion($blogUrlOrigen, AJUSTES_CLAVE_BLOG_URL, 'BLOG_URL')) ?> ·
+            URL del feed: <?= h(ajustes_ubicacion($blogFeedOrigen, AJUSTES_CLAVE_BLOG_FEED_URL, 'BLOG_FEED_URL')) ?>
+        </p>
+    </div>
+
+    <div class="tab-panel<?= $tabInicial === 'sistema' ? ' active' : '' ?>" id="panel-sistema">
+        <div class="panel-head">
+            <h2 class="panel-title">Sistema</h2>
+            <span class="panel-meta">Hosting · OpenRouter · Meta</span>
+        </div>
+
+        <form method="post" action="admin-general.php">
+            <div class="grid-2">
+                <div class="field">
+                    <label class="label">URL del hosting actual</label>
+                    <div class="api-key-value"><?= HOSTING_URL !== '' ? h(HOSTING_URL) : 'Se detecta automáticamente' ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="hosting_url">URL del hosting nueva</label>
+                    <input class="input" type="url" id="hosting_url" name="hosting_url" autocomplete="off"
+                        placeholder="ej. https://autopub.empleosalta12.ar">
+                </div>
+                <div class="field">
+                    <label class="label">Modelo de texto actual</label>
+                    <div class="api-key-value"><?= h(OPENROUTER_MODEL_TEXT) ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="modelo_texto">Modelo de texto nuevo</label>
+                    <input class="input" type="text" id="modelo_texto" name="modelo_texto" autocomplete="off"
+                        placeholder="ej. openai/gpt-4o-mini">
+                </div>
+                <div class="field">
+                    <label class="label">Modelo de visión actual</label>
+                    <div class="api-key-value"><?= h(OPENROUTER_MODEL_VISION) ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="modelo_vision">Modelo de visión nuevo</label>
+                    <input class="input" type="text" id="modelo_vision" name="modelo_vision" autocomplete="off"
+                        placeholder="ej. google/gemini-3.5-flash-lite">
+                </div>
+                <div class="field">
+                    <label class="label">URL base de OpenRouter actual</label>
+                    <div class="api-key-value"><?= h(OPENROUTER_BASE_URL) ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="openrouter_base_url">URL base de OpenRouter nueva</label>
+                    <input class="input" type="url" id="openrouter_base_url" name="openrouter_base_url" autocomplete="off"
+                        placeholder="https://openrouter.ai/api/v1">
+                </div>
+                <div class="field">
+                    <label class="label">Versión de Meta API actual</label>
+                    <div class="api-key-value"><?= h(META_API_VERSION) ?></div>
+                </div>
+                <div class="field">
+                    <label class="label" for="meta_api_version">Versión de Meta API nueva</label>
+                    <input class="input" type="text" id="meta_api_version" name="meta_api_version" autocomplete="off"
+                        placeholder="ej. v20.0">
+                </div>
+            </div>
+
+            <div class="form-actions" style="margin-top:18px;">
+                <button type="submit" name="accion" value="guardar_sistema" class="btn btn-primary"<?= $dbOk ? '' : ' disabled' ?>>Guardar sistema</button>
+            </div>
+        </form>
+
+        <p class="hint" style="margin-top:16px;">
+            <strong>Base de datos</strong> (se edita solo en el hosting, archivo .env):<br>
+            Host: <?= h(DB_HOST) ?> · Base: <?= h(DB_NAME) ?> · Usuario: <?= h(DB_USER) ?> · Contraseña: <?= DB_PASS !== '' ? h(ajustes_mascarar(DB_PASS)) : 'Sin configurar' ?>
+        </p>
+        <p class="hint">
+            <strong>Almacenamiento actual</strong><br>
+            Hosting: <?= h(ajustes_ubicacion($hostingOrigen, AJUSTES_CLAVE_HOSTING_URL, 'HOSTING_URL')) ?> ·
+            Modelo de texto: <?= h(ajustes_ubicacion($modeloTextoOrigen, AJUSTES_CLAVE_MODEL_TEXTO, 'OPENROUTER_MODEL_TEXT')) ?> ·
+            Modelo de visión: <?= h(ajustes_ubicacion($modeloVisionOrigen, AJUSTES_CLAVE_MODEL_VISION, 'OPENROUTER_MODEL_VISION')) ?><br>
+            URL base OpenRouter: <?= h(ajustes_ubicacion($openrouterBaseOrigen, AJUSTES_CLAVE_OPENROUTER_BASE, 'OPENROUTER_BASE_URL')) ?> ·
+            Versión Meta API: <?= h(ajustes_ubicacion($metaVersionOrigen, AJUSTES_CLAVE_META_API_VERSION, 'META_API_VERSION')) ?>
+        </p>
+    </div>
+
+    <div class="tab-panel<?= $tabInicial === 'migracion' ? ' active' : '' ?>" id="panel-migracion">
+        <div class="panel-head">
+            <h2 class="panel-title">Migración</h2>
+            <span class="panel-meta">Importar del .env</span>
+        </div>
+
+        <p style="margin:0 0 10px;">
+            Archivo .env detectado: <strong><?= $envRuta !== '' ? h($envRuta) : 'No se encontró' ?></strong>
+        </p>
+
+        <?php if ($envPendientes): ?>
+            <p style="margin:0 0 8px;">Variables del .env que todavía no están en la tabla <code>configuracion</code> (se copian sin mostrar los valores):</p>
+            <pre class="sql-box"><?= h(implode("\n", array_map(static fn(string $v): string => $v . ' → ' . (ajustes_mapa_env()[$v] ?? ''), $envPendientes))) ?></pre>
+            <div class="form-actions" style="margin-top:14px;">
+                <form method="post" action="admin-general.php" style="display:inline;">
+                    <button type="submit" name="accion" value="importar_env" class="btn btn-primary"<?= $dbOk ? '' : ' disabled' ?>>Importar del .env</button>
+                </form>
+            </div>
+        <?php elseif ($envRuta === ''): ?>
+            <p class="hint">No se encontró el archivo .env en el servidor.</p>
+        <?php elseif ($envYaEnBd): ?>
+            <p class="hint">Las variables del .env ya están guardadas en la tabla <code>configuracion</code>: <?= h(implode(', ', $envYaEnBd)) ?>.</p>
+        <?php else: ?>
+            <p class="hint">El .env no contiene variables para importar.</p>
+        <?php endif; ?>
+
+        <p class="hint" style="margin-top:14px;">
+            La importación copia solo los valores que faltan en la base (no pisa los guardados) y no toca las variables <code>DB_*</code>.<br>
+            Después de importar, el .env puede quedar solo con <code>DB_HOST</code>, <code>DB_NAME</code>, <code>DB_USER</code>, <code>DB_PASS</code> y <code>DB_PORT</code>.
+        </p>
+    </div>
+</div>
+
+<script>
+(function () {
+    var tabs = document.querySelectorAll('.tab-btn');
+    var panels = document.querySelectorAll('.tab-panel');
+    function show(tabId) {
+        tabs.forEach(function (t) {
+            var active = t.dataset.tab === tabId;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        panels.forEach(function (p) {
+            p.classList.toggle('active', p.id === 'panel-' + tabId);
+        });
+    }
+    tabs.forEach(function (t) {
+        t.addEventListener('click', function () { show(t.dataset.tab); });
+    });
+})();
+</script>
+
+<?php ui_end(); ?>

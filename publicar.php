@@ -356,7 +356,7 @@ ui_start(
                 </dd>
             </div>
         </dl>
-        <p class="hint">Se envía por SMTP a la dirección secreta de Blogger configurada en el .env.</p>
+        <p class="hint">Se envía por SMTP a la dirección secreta de Blogger configurada en Administración → SMTP.</p>
     </section>
 
     <section class="panel" style="--d:.11s">

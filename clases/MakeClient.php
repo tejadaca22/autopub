@@ -29,7 +29,7 @@ final class MakeClient
             return [
                 'success'   => false,
                 'http_code' => 0,
-                'error'     => 'URL del webhook no configurada (Administración → Webhook o .env).',
+                'error'     => 'URL del webhook no configurada (Administración → Webhook).',
                 'response'  => '',
                 'json'      => null,
             ];

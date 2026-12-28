@@ -14,6 +14,23 @@ const AJUSTES_CLAVE_API_IMAGEN = 'ia_api_key_imagen';
 const AJUSTES_CLAVE_WEBHOOK_URL    = 'webhook_url';
 const AJUSTES_CLAVE_WEBHOOK_SECRET = 'webhook_secret';
 
+// SMTP / Blogger por correo
+const AJUSTES_CLAVE_SMTP_HOST       = 'smtp_host';
+const AJUSTES_CLAVE_SMTP_PORT       = 'smtp_port';
+const AJUSTES_CLAVE_SMTP_USER       = 'smtp_user';
+const AJUSTES_CLAVE_SMTP_PASS       = 'smtp_pass';
+const AJUSTES_CLAVE_SMTP_SECURE     = 'smtp_secure';
+const AJUSTES_CLAVE_BLOGGER_EMAIL   = 'blogger_email_secreto';
+
+// Blog / sistema
+const AJUSTES_CLAVE_BLOG_URL        = 'blog_url';
+const AJUSTES_CLAVE_BLOG_FEED_URL   = 'blog_feed_url';
+const AJUSTES_CLAVE_HOSTING_URL     = 'hosting_url';
+const AJUSTES_CLAVE_MODEL_TEXTO     = 'openrouter_model_texto';
+const AJUSTES_CLAVE_MODEL_VISION    = 'openrouter_model_vision';
+const AJUSTES_CLAVE_OPENROUTER_BASE = 'openrouter_base_url';
+const AJUSTES_CLAVE_META_API_VERSION = 'meta_api_version';
+
 const AJUSTES_CANALES = [
     'blog'               => 'Blog',
     'facebook'           => 'Facebook',
@@ -318,6 +335,162 @@ function ajustes_api_texto_origen(): string
 function ajustes_api_imagen(): string
 {
     return trim(ajustes_get(AJUSTES_CLAVE_API_IMAGEN));
+}
+
+// ------------------------------------------------------------------
+// Configuración general (SMTP, blog, modelos, hosting)
+// ------------------------------------------------------------------
+
+/**
+ * Origen de un valor guardado: 'base de datos', '.env' (respaldo) o 'sin configurar'.
+ */
+function ajustes_origen_config(string $claveBd, string $claveEnv): string
+{
+    if (trim(ajustes_get($claveBd)) !== '') {
+        return 'base de datos';
+    }
+    if (config_env_valor($claveEnv) !== '') {
+        return '.env';
+    }
+    return 'sin configurar';
+}
+
+/**
+ * Prueba la conexión SMTP y la autenticación sin enviar correo.
+ *
+ * @return array{ok: bool, mensaje: string}
+ */
+function ajustes_smtp_probar(string $host, int $port, string $user, string $pass, string $secure): array
+{
+    $host = trim($host);
+    $user = trim($user);
+    $secure = strtolower(trim($secure));
+    if ($host === '' || $port <= 0) {
+        return ['ok' => false, 'mensaje' => 'Falta el servidor o el puerto SMTP.'];
+    }
+    if ($user === '' || $pass === '') {
+        return ['ok' => false, 'mensaje' => 'Falta el usuario o la contraseña SMTP.'];
+    }
+
+    $proto = ($secure === 'ssl') ? 'ssl://' : 'tcp://';
+    $tiempo = 8;
+    $conexion = @fsockopen($proto . $host, $port, $errno, $errstr, $tiempo);
+    if (!$conexion) {
+        return ['ok' => false, 'mensaje' => "No se pudo conectar a {$proto}{$host}:{$port} ({$errstr} {$errno})."];
+    }
+    stream_set_timeout($conexion, $tiempo);
+
+    try {
+        ajustes_smtp_esperar($conexion, [220], 'saludo');
+        ajustes_smtp_comando($conexion, "EHLO localhost\r\n", [250], 'EHLO');
+        if ($secure === 'tls') {
+            ajustes_smtp_comando($conexion, "STARTTLS\r\n", [220], 'STARTTLS');
+            $okTls = @stream_socket_enable_crypto($conexion, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+            if ($okTls !== true) {
+                throw new RuntimeException('No se pudo iniciar TLS con el servidor SMTP.');
+            }
+            ajustes_smtp_comando($conexion, "EHLO localhost\r\n", [250], 'EHLO tras TLS');
+        }
+        ajustes_smtp_comando($conexion, "AUTH LOGIN\r\n", [334], 'AUTH LOGIN');
+        ajustes_smtp_comando($conexion, base64_encode($user) . "\r\n", [334], 'usuario SMTP');
+        ajustes_smtp_comando($conexion, base64_encode($pass) . "\r\n", [235], 'contraseña SMTP');
+        @fwrite($conexion, "QUIT\r\n");
+        fclose($conexion);
+        return ['ok' => true, 'mensaje' => "Conexión SMTP correcta: {$host}:{$port} (" . ($secure === '' || $secure === 'none' ? 'sin cifrado' : strtoupper($secure)) . ').'];
+    } catch (Throwable $e) {
+        @fclose($conexion);
+        return ['ok' => false, 'mensaje' => $e->getMessage()];
+    }
+}
+
+function ajustes_smtp_comando($conexion, string $comando, array $codigos, string $etapa): string
+{
+    if (@fwrite($conexion, $comando) === false) {
+        throw new RuntimeException("SMTP {$etapa}: no se pudo enviar el comando.");
+    }
+    return ajustes_smtp_esperar($conexion, $codigos, $etapa);
+}
+
+function ajustes_smtp_esperar($conexion, array $codigosEsperados, string $etapa): string
+{
+    $respuesta = '';
+    $codigo = 0;
+    while (!feof($conexion)) {
+        $linea = fgets($conexion, 1024);
+        if ($linea === false) {
+            break;
+        }
+        $respuesta .= $linea;
+        if (strlen($linea) >= 3 && ctype_digit(substr($linea, 0, 3))) {
+            $codigo = (int)substr($linea, 0, 3);
+        }
+        if (strlen($linea) < 4 || $linea[3] !== '-') {
+            break;
+        }
+    }
+    if (!in_array($codigo, $codigosEsperados, true)) {
+        throw new RuntimeException("SMTP {$etapa} falló ({$codigo}): " . trim($respuesta));
+    }
+    return $respuesta;
+}
+
+/**
+ * Mapa variable .env => clave de la tabla configuracion (excluye DB_*: se quedan en .env).
+ *
+ * @return array<string, string>
+ */
+function ajustes_mapa_env(): array
+{
+    return [
+        'HOSTING_URL'             => AJUSTES_CLAVE_HOSTING_URL,
+        'BLOG_URL'                => AJUSTES_CLAVE_BLOG_URL,
+        'BLOG_FEED_URL'           => AJUSTES_CLAVE_BLOG_FEED_URL,
+        'OPENROUTER_API_KEY'      => AJUSTES_CLAVE_API_TEXTO,
+        'OPENROUTER_MODEL_TEXT'   => AJUSTES_CLAVE_MODEL_TEXTO,
+        'OPENROUTER_MODEL_VISION' => AJUSTES_CLAVE_MODEL_VISION,
+        'OPENROUTER_BASE_URL'     => AJUSTES_CLAVE_OPENROUTER_BASE,
+        'SMTP_HOST'               => AJUSTES_CLAVE_SMTP_HOST,
+        'SMTP_PORT'               => AJUSTES_CLAVE_SMTP_PORT,
+        'SMTP_USER'               => AJUSTES_CLAVE_SMTP_USER,
+        'SMTP_PASS'               => AJUSTES_CLAVE_SMTP_PASS,
+        'SMTP_SECURE'             => AJUSTES_CLAVE_SMTP_SECURE,
+        'BLOGGER_EMAIL_SECRETO'   => AJUSTES_CLAVE_BLOGGER_EMAIL,
+        'WEBHOOK_URL'             => AJUSTES_CLAVE_WEBHOOK_URL,
+        'WEBHOOK_SECRET'          => AJUSTES_CLAVE_WEBHOOK_SECRET,
+        'META_API_VERSION'        => AJUSTES_CLAVE_META_API_VERSION,
+        'META_PAGE_ID'            => AJUSTES_CLAVE_META_PAGE_ID,
+        'META_PAGE_ACCESS_TOKEN'  => AJUSTES_CLAVE_META_PAGE_TOKEN,
+        'META_IG_USER_ID'         => AJUSTES_CLAVE_META_IG_USER_ID,
+        'META_IG_ACCESS_TOKEN'    => AJUSTES_CLAVE_META_IG_TOKEN,
+    ];
+}
+
+/**
+ * Copia a la tabla configuracion los valores del archivo .env que todavía no estén
+ * guardados en la base. No pisa valores existentes ni toca las variables DB_*.
+ *
+ * @return array{importadas: array<int, string>, existentes: array<int, string>}
+ */
+function ajustes_importar_env(): array
+{
+    $archivo = config_env_archivo();
+    $importadas = [];
+    $existentes = [];
+
+    foreach (ajustes_mapa_env() as $varEnv => $claveBd) {
+        $valor = trim((string)($archivo[$varEnv] ?? ''));
+        if ($valor === '') {
+            continue;
+        }
+        if (trim(ajustes_get($claveBd)) !== '') {
+            $existentes[] = $claveBd;
+            continue;
+        }
+        ajustes_set($claveBd, $valor);
+        $importadas[] = $claveBd;
+    }
+
+    return ['importadas' => $importadas, 'existentes' => $existentes];
 }
 
 function ajustes_mascarar(string $valor): string

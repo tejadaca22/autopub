@@ -33,7 +33,13 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
         'admin-api'     => ['href' => 'admin-api.php', 'idx' => 'A2', 'label' => 'APIs de IA'],
         'admin-webhook' => ['href' => 'admin-webhook.php', 'idx' => 'A3', 'label' => 'Webhook'],
         'admin-meta'    => ['href' => 'admin-meta.php', 'idx' => 'A4', 'label' => 'Meta'],
+        'admin-smtp'    => ['href' => 'admin-smtp.php', 'idx' => 'A5', 'label' => 'SMTP'],
+        'admin-general' => ['href' => 'admin-general.php', 'idx' => 'A6', 'label' => 'General'],
     ];
+    $blogHost = (string)parse_url(BLOG_URL, PHP_URL_HOST);
+    if ($blogHost === '') {
+        $blogHost = 'cta2022.blogspot.com';
+    }
     $favicon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050a10'/%3E%3Cpath d='M18 46 32 16l14 30M23 36h18' stroke='%233ce6c8' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
     ?>
 <!DOCTYPE html>
@@ -80,7 +86,7 @@ function ui_start(string $title, string $active, string $eyebrow, string $headin
 
         <div class="rail-foot">
             <span class="status"><span class="status-dot" aria-hidden="true"></span>Sistema operativo</span>
-            <span>cta2022.blogspot.com</span>
+            <span><?= h($blogHost) ?></span>
         </div>
     </aside>
 

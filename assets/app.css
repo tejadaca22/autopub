@@ -84,6 +84,7 @@ a:focus-visible, .btn:focus-visible, button:focus-visible {
   background: linear-gradient(180deg, rgba(8, 17, 26, .94), rgba(4, 9, 14, .88));
   backdrop-filter: blur(10px);
   z-index: 10;
+  overflow-y: auto;
 }
 
 .brand {

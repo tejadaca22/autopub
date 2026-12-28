@@ -1,7 +1,17 @@
 # Autopub — Panel de Administración (`admin-*.php`)
 
-Documentación del estado actual de las cuatro pantallas de **Administración**:
-`admin-meta.php`, `admin-webhook.php`, `admin-api.php` y `admin-prompts.php`.
+Documentación del estado actual de las pantallas de **Administración**:
+`admin-meta.php`, `admin-webhook.php`, `admin-api.php`, `admin-prompts.php`,
+`admin-smtp.php` y `admin-general.php`.
+
+---
+
+## Arquitectura de configuración (`.env` mínimo)
+
+- **`.env` = solo credenciales de MySQL**: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_PORT`. Son lo único que no puede vivir en la base (sin conexión no se puede leer nada). Se editan en el hosting, no en el panel.
+- **Todo lo demás vive en la tabla `configuracion`**: SMTP (`smtp_host`, `smtp_port`, `smtp_user`, `smtp_pass`, `smtp_secure`), `blogger_email_secreto`, blog (`blog_url`, `blog_feed_url`), `hosting_url`, OpenRouter (`ia_api_key_texto`, `ia_api_key_imagen`, `openrouter_model_texto`, `openrouter_model_vision`, `openrouter_base_url`), webhook (`webhook_url`, `webhook_secret`), Meta (`meta_page_id`, `meta_page_access_token`, `meta_ig_user_id`, `meta_ig_access_token`, `meta_api_version`) y prompts (`prompt_<canal>`).
+- `config.php` carga el `.env`, conecta a MySQL y lee `configuracion`; define las constantes (`SMTP_*`, `BLOGGER_EMAIL_SECRETO`, `BLOG_URL`, `BLOG_FEED_URL`, `HOSTING_URL`, `APP_URL`, `OPENROUTER_*`, `WEBHOOK_*`, `META_*`) con prioridad **BD → `.env` (respaldo) → valor por defecto**.
+- Las variables heredadas del `.env` siguen funcionando como respaldo hasta que se importen: **Administración → General → Migración → Importar del .env** copia a la tabla las que falten (sin pisar las guardadas y sin copiar `DB_*`). Después, el `.env` puede quedar solo con las 5 variables de MySQL.
 
 ---
 
@@ -17,6 +27,7 @@ Todas las pantallas comparten el **sistema visual Autopub** (`assets/app.css`, t
 - Los valores se guardan en la tabla `configuracion` (se crea sola con `ajustes_tabla_asegurar()`) y tienen prioridad sobre las variables del `.env`.
 - Los tokens y claves se muestran siempre **enmascarados** (nunca completos en el HTML).
 - Mensajes flash por GET (`?msg=guardado`, `?msg=sin_cambios`) y `logEvent()` para registrar cambios.
+- **Menú Administración**: A1 Prompts de IA · A2 APIs de IA · A3 Webhook · A4 Meta · A5 SMTP · A6 General. El pie del rail muestra el host de `BLOG_URL`.
 
 ---
 
@@ -213,6 +224,47 @@ Blog, Facebook, Instagram, LinkedIn, Historia de Facebook e Historia de Instagra
 
 ---
 
+## 5) `admin-smtp.php` — SMTP y correo de Blogger
+
+### Estructura
+
+Panel único (sin pestañas), 2 columnas × 4 filas:
+
+- **Servidor SMTP actual** / **Servidor SMTP nuevo** (`smtp_host`) — junto al actual: puerto, seguridad y badge de estado (**Correcto / Con error / Sin configurar** vía `ajustes_smtp_probar()`, que conecta por SMTP y autentica sin enviar correo) + `Conexión: SMTP`.
+- **Usuario actual** / **Usuario nuevo** (`smtp_user`) — debajo del actual, contraseña enmascarada.
+- **Contraseña nueva** (`smtp_pass`) y **Puerto nuevo** (`smtp_port`, default 465).
+- **Seguridad nueva** (`smtp_secure`): opciones `SSL`, `TLS / STARTTLS` y `Sin cifrado` (`none`), con opción «Conservar la actual».
+- **Correo de Blogger actual** / **Correo de Blogger nuevo** (`blogger_email_secreto`), validado como email.
+
+### Comportamiento
+
+- **Guardar SMTP** (`accion=guardar`): valida puerto (1–65535), seguridad y email; guarda solo campos con valor.
+- **Probar conexión** (`accion=probar`): usa los valores nuevos o los actuales y muestra el resultado.
+- Campos vacíos conservan el valor actual; valores enmascarados.
+- Al pie: **Almacenamiento actual** por campo (`phpMyAdmin · tabla configuracion (<clave>)`, `archivo .env (VARIABLE)` o `Sin configurar`).
+- Lo consumen `Mailer` (`SMTP_HOST/PORT/USER/PASS/SECURE`) y las publicaciones a Blogger (`BLOGGER_EMAIL_SECRETO`).
+
+---
+
+## 6) `admin-general.php` — Blog, Sistema y Migración
+
+### Pestañas
+
+| Pestaña | Contenido |
+|---|---|
+| **Blog** | `blog_url` (URL del blog, se normaliza con `/` final) y `blog_feed_url` (feed Atom) |
+| **Sistema** | `hosting_url` (si está vacío se detecta del request), `openrouter_model_texto`, `openrouter_model_vision`, `openrouter_base_url`, `meta_api_version` (`v20.0`) + datos de la base en modo lectura |
+| **Migración** | Ruta del `.env` detectado, variables pendientes de importar (solo nombres) y botón **Importar del .env** |
+
+### Comportamiento
+
+- **Blog** (`accion=guardar_blog`) y **Sistema** (`accion=guardar_sistema`): validan URLs con `ajustes_webhook_url_valida()` y la versión de Meta con `^v\d+\.\d+$`; guardan solo campos nuevos.
+- En **Sistema** se muestra la base de datos en solo lectura (host, base, usuario y contraseña enmascarada) con la nota de que se edita solo en el `.env` del hosting.
+- **Migración** (`accion=importar_env`): `ajustes_importar_env()` recorre `ajustes_mapa_env()` (20 variables: `HOSTING_URL`, `BLOG_*`, `OPENROUTER_*`, `SMTP_*`, `BLOGGER_EMAIL_SECRETO`, `WEBHOOK_*`, `META_*`), copia a `configuracion` las que estén en el `.env` y falten en la base, sin pisar las existentes ni tocar `DB_*`. Redirige con `?msg=importado&n=<copiadas>&e=<existentes>&tab=migracion` y registra `logEvent('admin_general', ...)`.
+- La pestaña activa se puede abrir por URL con `?tab=blog|sistema|migracion`.
+
+---
+
 ## Componentes y CSS agregados
 
 En `assets/app.css`:
@@ -235,9 +287,12 @@ En `clases/Ui.php`:
 - `admin-webhook.php`
 - `admin-api.php`
 - `admin-prompts.php`
-- `clases/Ajustes.php` (helpers `ajustes_meta_*()`, `ajustes_probar_api_texto()`, `ajustes_prompt_*()`, `ajustes_webhook_*()`)
-- `clases/Ui.php` (shell y componentes)
-- `assets/app.css` (sistema visual y clases de prompts)
+- `admin-smtp.php`
+- `admin-general.php`
+- `config.php` (`.env` mínimo de MySQL + carga de `configuracion`)
+- `clases/Ajustes.php` (helpers `ajustes_meta_*()`, `ajustes_probar_api_texto()`, `ajustes_prompt_*()`, `ajustes_webhook_*()`, `ajustes_smtp_probar()`, `ajustes_origen_config()`, `ajustes_importar_env()`)
+- `clases/Ui.php` (shell, navegación de Administración y componentes)
+- `assets/app.css` (sistema visual, clases de prompts e instructivo)
 - `md/UI-EDITAR.md` (resumen de cambios de UI por pantalla)
 - `md/META-GRAPH-API.md` (guía completa de Meta Graph API)
 

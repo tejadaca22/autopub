@@ -149,3 +149,39 @@ y los usan `editar.php`, `publicar-feed.php` y `publicar-historia.php`.
 - Los chips de placeholders **Insertar:** se muestran en una sola fila con scroll horizontal (`.ph-chips--row`).
 - Las cajas **Instrucciones para la IA** y **Prompt final** tienen la misma altura fija (420 px) con scroll vertical (`.prompt-box`).
 - **Sincronización en vivo**: al escribir en *Instrucciones para la IA* (o insertar un placeholder) se actualiza en tiempo real *Prompt final* sin recargar, replicando el reemplazo de placeholders, el bloque de datos y el formato de respuesta (`script.prompt-demo` por canal).
+
+---
+
+## 7) Configuración sin `.env` (`.env` mínimo) + `admin-smtp.php` y `admin-general.php`
+
+### `config.php`
+
+- El `.env` queda **solo para credenciales de MySQL** (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_PORT`); se editan en el hosting, no en el panel.
+- `config.php` carga el `.env`, conecta a MySQL y lee la tabla `configuracion`; define las constantes con prioridad **BD → `.env` (respaldo) → valor por defecto**: `HOSTING_URL`, `APP_URL`, `BLOG_URL`, `BLOG_FEED_URL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL_TEXT/VISION/BASE_URL`, `SMTP_*`, `BLOGGER_EMAIL_SECRETO`, `WEBHOOK_*`, `META_API_VERSION`, `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, `META_IG_ACCESS_TOKEN`.
+- Helpers nuevos: `config_env_archivo()`, `config_env_ruta()`, `config_env_valor()`, `config_bd_valor()`, `config_cfg()`.
+- Las variables heredadas del `.env` siguen funcionando como respaldo hasta importarlas a la base.
+
+### `clases/Ui.php`
+
+- Menú **Administración** ampliado: **A5 SMTP** (`admin-smtp.php`) y **A6 General** (`admin-general.php`).
+- El pie del rail muestra el host de `BLOG_URL` (antes fijo a `cta2022.blogspot.com`).
+- `assets/app.css`: `.rail` con `overflow-y: auto` para evitar cortes con más enlaces.
+
+### `admin-smtp.php` (nuevo)
+
+- Panel único en 2 columnas: servidor SMTP actual/nuevo (con puerto y seguridad actuales + badge **Correcto / Con error / Sin configurar** y `Conexión: SMTP`), usuario actual/nuevo (contraseña enmascarada), contraseña nueva, puerto nuevo, seguridad nueva (`ssl`, `tls`, `none`) y correo de Blogger actual/nuevo.
+- Botones **Guardar SMTP** y **Probar conexión** (`ajustes_smtp_probar()`: conecta, EHLO, STARTTLS si es `tls`, AUTH LOGIN, sin enviar correo).
+- Guarda en `configuracion`: `smtp_host`, `smtp_port`, `smtp_user`, `smtp_pass`, `smtp_secure`, `blogger_email_secreto`.
+- Al pie: **Almacenamiento actual** por campo.
+
+### `admin-general.php` (nuevo)
+
+- Pestañas **Blog**, **Sistema** y **Migración**.
+- **Blog**: `blog_url` y `blog_feed_url` (actual/nueva).
+- **Sistema**: `hosting_url`, `openrouter_model_texto`, `openrouter_model_vision`, `openrouter_base_url`, `meta_api_version`; datos de la base en solo lectura (host, base, usuario, contraseña enmascarada) indicando que se edita solo en el `.env`.
+- **Migración**: muestra el `.env` detectado y las variables pendientes (solo nombres); botón **Importar del .env** (`ajustes_importar_env()`): copia a `configuracion` las variables mapeadas que falten, sin pisar las guardadas ni copiar `DB_*`.
+- La pestaña activa se puede abrir con `?tab=blog|sistema|migracion`.
+
+### Mensajes actualizados
+
+- `clases/Mailer.php`, `clases/MakeClient.php` y `publicar.php` ahora indican **Administración → SMTP / Webhook** en lugar de `.env`.
